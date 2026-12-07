@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { UserPlus } from 'lucide-react'
 import { useActiveCompany } from '@/context/CompanyProvider'
@@ -81,6 +82,15 @@ export default function UsuariosPage() {
     onSuccess: async () => { toast.success('Acceso actualizado'); setEditing(null); await reload() },
     onError: (e) => setErr(friendlyError(e)),
   })
+
+  // Acceso directo desde el panel: /usuarios?nuevo=1 abre el alta.
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    if (params.get('nuevo') !== '1' || !admin || !roles.data) return
+    setParams({}, { replace: true })
+    setErr(null)
+    setCreating({ email: '', full_name: '', password: '', mode: 'password', role_id: roles.data.find((r) => r.code === 'cajero')?.id ?? '', all_branches: false, branch_ids: [] })
+  }, [params, admin, roles.data, setParams])
 
   if (members.isLoading || roles.isLoading) return <Spinner />
   return (

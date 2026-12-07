@@ -22,6 +22,18 @@ const UsuariosPage = lazy(() => import('@/modules/usuarios/UsuariosPage'))
 const RolesPage = lazy(() => import('@/modules/usuarios/RolesPage'))
 const BitacoraPage = lazy(() => import('@/modules/auditoria/BitacoraPage'))
 const SeriesPage = lazy(() => import('@/modules/facturacion/SeriesPage'))
+const ProductosPage = lazy(() => import('@/modules/productos/ProductosPage'))
+const ProductoFormPage = lazy(() => import('@/modules/productos/ProductoFormPage'))
+const ImportarPage = lazy(() => import('@/modules/productos/ImportarPage'))
+const CatalogosPage = lazy(() => import('@/modules/productos/CatalogosPage'))
+const ChecadorPage = lazy(() => import('@/modules/productos/ChecadorPage'))
+const ProveedoresPage = lazy(() => import('@/modules/proveedores/ProveedoresPage'))
+const ExistenciasPage = lazy(() => import('@/modules/inventario/ExistenciasPage'))
+const DocumentosPage = lazy(() => import('@/modules/inventario/DocumentosPage'))
+const DocumentoNuevoPage = lazy(() => import('@/modules/inventario/DocumentoNuevoPage'))
+const KardexPage = lazy(() => import('@/modules/inventario/KardexPage'))
+const LotesPage = lazy(() => import('@/modules/inventario/LotesPage'))
+const InventarioFisicoPage = lazy(() => import('@/modules/inventario/InventarioFisicoPage'))
 
 const guard = (perms: string[], el: ReactNode) => <RequirePerm perms={perms}>{el}</RequirePerm>
 
@@ -43,6 +55,20 @@ function Private() {
           <Route path="/roles" element={guard(['usuarios.ver', 'roles.administrar'], <RolesPage />)} />
           <Route path="/bitacora" element={guard(['auditoria.ver'], <BitacoraPage />)} />
           <Route path="/facturacion/series" element={guard(['facturacion.ver'], <SeriesPage />)} />
+          <Route path="/productos" element={guard(['productos.ver'], <ProductosPage />)} />
+          <Route path="/productos/nuevo" element={guard(['productos.crear'], <ProductoFormPage />)} />
+          <Route path="/productos/importar" element={guard(['productos.importar'], <ImportarPage />)} />
+          <Route path="/productos/:id" element={guard(['productos.ver'], <ProductoFormPage />)} />
+          <Route path="/catalogos" element={guard(['productos.ver', 'productos.editar'], <CatalogosPage />)} />
+          <Route path="/checador" element={guard(['productos.ver', 'pos.vender'], <ChecadorPage />)} />
+          <Route path="/proveedores" element={guard(['proveedores.ver', 'proveedores.administrar'], <ProveedoresPage />)} />
+          <Route path="/inventario/existencias" element={guard(['inventario.ver', 'productos.ver'], <ExistenciasPage />)} />
+          <Route path="/inventario/documentos" element={guard(['inventario.ver'], <DocumentosPage />)} />
+          <Route path="/inventario/nuevo/:tipo" element={guard(['inventario.entradas', 'inventario.salidas', 'inventario.ajustes', 'inventario.traslados'], <DocumentoNuevoPage />)} />
+          <Route path="/inventario/kardex" element={guard(['inventario.ver'], <KardexPage />)} />
+          <Route path="/inventario/fisico" element={guard(['inventario.fisico', 'inventario.ver'], <InventarioFisicoPage />)} />
+          <Route path="/inventario/fisico/:id" element={guard(['inventario.fisico', 'inventario.ver'], <InventarioFisicoPage />)} />
+          <Route path="/lotes" element={guard(['inventario.ver', 'productos.ver'], <LotesPage />)} />
           <Route path="/restablecer" element={<ResetPasswordPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

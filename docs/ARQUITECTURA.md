@@ -59,11 +59,11 @@ Hosting del frontend: GitHub Pages desde la raíz de `main` (sitio compilado com
 
 | # | Módulo | Pantallas principales | Fase | Estado |
 |---|---|---|---|---|
-| 1 | Panel principal | KPIs, gráficos por período/sucursal/vendedor, alertas | 1 → 5 | Base hecha |
-| 2 | Punto de venta | Venta, carrito, cobro mixto, espera, cotización, checador de precios, reimpresión | 3 | Pendiente |
-| 3 | Productos | Catálogo, categorías, marcas, unidades, impuestos, precios (5 listas), códigos de barras, kits, lotes, importar/exportar, historial de precios | 2 | Pendiente |
-| 4 | Inventarios | Existencias por sucursal/bodega, entradas, salidas, ajustes, traslados, inventario físico, kardex, bajo stock, por vencer | 2 | Pendiente |
-| 5 | Compras y proveedores | Proveedores, órdenes, compras, recepción parcial, cuentas por pagar, pagos | 2 (proveedores) / 4 | Pendiente |
+| 1 | Panel principal | Panel de administración de sucursal (cajas activas, ventas de turnos, estadísticas, avisos, botonera por pestañas), KPIs y gráficos | 1 → 5 | Panel y avisos de inventario hechos |
+| 2 | Punto de venta | Venta, carrito, cobro mixto, espera, cotización, checador de precios, reimpresión | 3 | Checador de precios hecho |
+| 3 | Productos | Catálogo, categorías, marcas, unidades, impuestos, precios (5 listas), códigos de barras, kits, lotes, importar/exportar, historial de precios | 2 | **Hecho** |
+| 4 | Inventarios | Existencias por sucursal/bodega, entradas, salidas, ajustes, traslados, inventario físico, kardex, bajo stock, por vencer | 2 | **Hecho** |
+| 5 | Compras y proveedores | Proveedores, órdenes, compras, recepción parcial, cuentas por pagar, pagos | 2 (proveedores) / 4 | Proveedores hecho |
 | 6 | Ventas | Catálogo de ventas, detalle, devoluciones, anulaciones, cortes de caja | 3 | Pendiente |
 | 7 | Clientes | Catálogo, crédito, estado de cuenta, abonos, morosos | 4 | Pendiente |
 | 8 | Facturación | Series y numeración, documentos emitidos, notas de crédito | 1 (series) / 5 | Series hecho |
@@ -102,7 +102,16 @@ erDiagram
   companies ||--o{ audit_logs : registra
 ```
 
-### 4.2 Fases siguientes (diseño)
+### 4.2 Fase 2 (implementado · `supabase/migrations/20261208000001_productos_inventario.sql`)
+
+* Catálogos por empresa sembrados al crear la empresa: 17 unidades (UND, KG, LB, QQ, MT, PIE, VR, GL…), IVA 15 % predeterminado y Exento, 5 listas de precio (Público, Mayorista, Contratista activas; 4 y 5 inactivas), categoría General. Cada sucursal recibe su bodega `PRINCIPAL`.
+* `products` + `product_costs` (separado: solo visible con `productos.ver_costos`) + `product_barcodes` + `product_prices` + `product_price_history` (trigger AFTER) + `product_kit_items`.
+* `warehouses`, `inventory_stock`, `product_lots`, `inventory_documents` (+ items), `inventory_movements` (append-only, con saldo antes/después), `inventory_sessions` (+ items).
+* Núcleo: `app.apply_movement()` bloquea la fila de existencia (`FOR UPDATE`), valida negativos según `company_settings.allow_negative_stock` (los lotes nunca quedan negativos), descuenta lotes por FEFO y escribe el kárdex. Los documentos bloquean productos en orden de `product_id` (evita interbloqueos) y son idempotentes por `client_request_id`.
+* RPC: `save_product`, `set_product_status`, `search_products`, `import_products`, `post_inventory_document`, `void_inventory_document` (movimientos inversos), `create_inventory_session`, `save_inventory_counts`, `apply_inventory_session` (requiere `inventario.autorizar_ajustes`), `cancel_inventory_session`, `stock_report`, `inventory_alerts`.
+* Pruebas: `supabase/tests/02_productos_inventario.sql` (costo promedio, existencias insuficientes, FEFO, traslados con lote, anulación, inmutabilidad, negativos, inventario físico, importación, permisos por rol y sucursal, aislamiento entre empresas, consistencia existencia = suma del kárdex).
+
+### 4.3 Fases siguientes (diseño)
 
 **Catálogo** — `product_categories` (árbol, `parent_id`), `product_brands`, `product_units` (código, nombre, decimales permitidos), `tax_rates` (nombre, tasa, tipo: IVA/exento/retención), `products` (código interno único por empresa, nombre, descripción, categoría, marca, unidad, impuesto, `cost` actual, stock mín/máx por defecto, `is_kit`, `tracks_lots`, `allow_generic_price`, estado, imagen en Storage), `product_barcodes` (varios códigos por producto, `UNIQUE(company_id, barcode)`), `price_lists` (hasta 5 por empresa: Público, Mayorista, Especial…), `product_prices` (producto × lista → precio, `UNIQUE`), `product_price_history` (llenada por trigger), `product_kit_items` (kit → componente × cantidad), `product_suppliers`.
 

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useActiveCompany } from '@/context/CompanyProvider'
 import { supabase } from '@/lib/supabase'
@@ -13,7 +14,8 @@ const TONES: Record<string, 'red' | 'amber' | 'green' | 'blue' | 'slate'> = { se
 export default function BitacoraPage() {
   const { companyId, timezone } = useActiveCompany()
   const [page, setPage] = useState(0)
-  const [filters, setFilters] = useState({ event: '', module: '', from: '', to: '' })
+  const [params] = useSearchParams()
+  const [filters, setFilters] = useState({ event: params.get('tipo') ?? '', module: '', from: '', to: '' })
   const [detail, setDetail] = useState<Log | null>(null)
 
   const users = useQuery({

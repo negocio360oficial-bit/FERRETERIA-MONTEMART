@@ -1,87 +1,202 @@
-import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { Building2, CreditCard, ShieldAlert, Users } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { AlertCircle, CheckCircle2, Expand, Info, RefreshCw, Settings, ShieldCheck } from 'lucide-react'
 import { useActiveCompany } from '@/context/CompanyProvider'
 import { supabase } from '@/lib/supabase'
-import { formatDateTime } from '@/lib/money'
-import { Card, PageHeader, Spinner } from '@/components/ui'
-import { CURRENT_PHASE } from '@/layout/nav'
+import { BrandLogo } from '@/components/BrandLogo'
+import { Button, cx, Modal } from '@/components/ui'
+import { CURRENT_PHASE, PANEL, tileEnabled, type Tile } from '@/layout/nav'
 
-function Stat({ icon: Icon, label, value, to }: { icon: typeof Users; label: string; value: number | string; to?: string }) {
-  const body = (
-    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="rounded-lg bg-brand-50 p-2 text-brand-700"><Icon className="size-5" /></div>
-      <div><div className="text-2xl font-bold text-slate-900">{value}</div><div className="text-sm text-slate-500">{label}</div></div>
-    </div>
+/** Caja con título sobre el borde (estilo de panel de escritorio). */
+function GroupBox({ title, children, className, extra }: { title: string; children: ReactNode; className?: string; extra?: ReactNode }) {
+  return (
+    <section className={cx('rounded border border-slate-300 bg-white/90 p-2 pt-1 shadow-sm', className)}>
+      <h2 className="mb-1 flex items-center gap-2 text-[15px] font-semibold text-slate-800">{title}{extra}</h2>
+      {children}
+    </section>
   )
-  return to ? <Link to={to} className="block hover:opacity-90">{body}</Link> : body
 }
 
-export default function DashboardPage() {
-  const { companyId, company, branch, can, timezone } = useActiveCompany()
+function TileButton({ t }: { t: Tile }) {
+  const body = (
+    <>
+      <t.icon className={cx('size-8 drop-shadow-sm', tileEnabled(t) ? t.color : 'text-slate-400')} strokeWidth={1.8} />
+      <span className="line-clamp-2 text-[13px] leading-tight">{t.label}</span>
+      {!tileEnabled(t) && <span className="absolute right-1 top-1 rounded bg-slate-500/80 px-1 text-[9px] font-semibold uppercase text-white">Fase {t.phase}</span>}
+    </>
+  )
+  const cls = 'relative flex h-[86px] flex-col items-center justify-center gap-1.5 rounded-sm border px-1 text-center shadow-sm'
+  return tileEnabled(t) ? (
+    <Link to={t.to!} className={cx(cls, 'border-slate-400/70 bg-gradient-to-b from-slate-100 to-slate-300 text-slate-800 transition hover:border-blue-500 hover:from-blue-50 hover:to-blue-200 active:translate-y-px')}>{body}</Link>
+  ) : (
+    <div className={cx(cls, 'cursor-not-allowed border-slate-300 bg-slate-200/70 text-slate-400')} title="Módulo planificado; se habilitará en su fase" aria-disabled="true">{body}</div>
+  )
+}
 
-  const counts = useQuery({
-    queryKey: ['dash_counts', companyId],
+const SALES_LINES = ['(+) En efectivo', '(+) Con tarjeta de crédito', '(+) Con tarjeta de débito', '(+) Con cheque', '(+) Con transferencia', 'A crédito', '(+) Entradas extraordinarias', '(+) Todos los abonos', '(-) Todas las devoluciones', '(-) Salidas extraordinarias']
+
+export default function DashboardPage() {
+  const { companyId, company, branch, can } = useActiveCompany()
+  const nav = useNavigate()
+  const qc = useQueryClient()
+  const [params, setParams] = useSearchParams()
+  const [about, setAbout] = useState(false)
+
+  const tabs = PANEL.map((p) => ({ ...p, tiles: p.tiles.filter((t) => can(t.perms)) })).filter((p) => p.tiles.length > 0)
+  const tab = tabs.find((p) => p.key === params.get('p')) ?? tabs[0]
+
+  const alerts = useQuery({
+    queryKey: ['inventory_alerts', companyId, branch?.id],
+    enabled: can(['inventario.ver', 'productos.ver']),
     queryFn: async () => {
-      const head = { count: 'exact' as const, head: true }
-      const [b, r] = await Promise.all([
-        supabase.from('branches').select('id', head).eq('company_id', companyId).eq('status', 'activo'),
-        supabase.from('registers').select('id', head).eq('company_id', companyId).eq('status', 'activo'),
-      ])
-      const members = can('usuarios.ver') ? await supabase.rpc('list_members', { p_company: companyId }) : { data: null }
-      return {
-        branches: b.count ?? 0,
-        registers: r.count ?? 0,
-        users: members.data ? (members.data as { status: string }[]).filter((m) => m.status === 'activo').length : null,
-      }
+      const { data, error } = await supabase.rpc('inventory_alerts', { p_company: companyId, p_branch: branch?.id ?? null, p_days: 30 })
+      if (error) throw error
+      return data as { agotados: number; bajo_minimo: number; por_vencer: number; vencidos: number }
     },
   })
-
   const security = useQuery({
     queryKey: ['dash_security', companyId],
     enabled: can('auditoria.ver'),
     queryFn: async () => {
-      const { data, error } = await supabase.from('audit_logs').select('id,created_at,action,module')
-        .eq('company_id', companyId).eq('event_type', 'security').order('created_at', { ascending: false }).limit(5)
+      const since = new Date(Date.now() - 24 * 3600_000).toISOString()
+      const { count, error } = await supabase.from('audit_logs').select('id', { count: 'exact', head: true })
+        .eq('company_id', companyId).eq('event_type', 'security').gte('created_at', since)
       if (error) throw error
-      return data
+      return count ?? 0
+    },
+  })
+  const stats = useQuery({
+    queryKey: ['dash_stats', companyId, branch?.id],
+    queryFn: async () => {
+      const head = { count: 'exact' as const, head: true }
+      const [p, s, r] = await Promise.all([
+        can('productos.ver') ? supabase.from('products').select('id', head).eq('company_id', companyId).eq('status', 'activo') : Promise.resolve({ count: null }),
+        can('proveedores.ver') ? supabase.from('suppliers').select('id', head).eq('company_id', companyId).eq('status', 'activo') : Promise.resolve({ count: null }),
+        branch ? supabase.from('registers').select('id', head).eq('company_id', companyId).eq('status', 'activo').eq('branch_id', branch.id) : Promise.resolve({ count: 0 }),
+      ])
+      return { products: p.count, suppliers: s.count, registers: r.count ?? 0 }
     },
   })
 
+  type Aviso = { text: string; to?: string; tone: 'warn' | 'info' }
+  const avisos: Aviso[] = []
+  const a = alerts.data
+  if (a?.agotados) avisos.push({ text: `Hay ${a.agotados} productos agotados.`, to: '/inventario/existencias?f=agotado', tone: 'warn' })
+  if (a?.bajo_minimo) avisos.push({ text: `Se están agotando ${a.bajo_minimo} productos.`, to: '/inventario/existencias?f=bajo', tone: 'warn' })
+  if (a?.por_vencer) avisos.push({ text: `Hay ${a.por_vencer} lotes por vencer en 30 días.`, to: '/lotes?f=por_vencer', tone: 'warn' })
+  if (a?.vencidos) avisos.push({ text: `Hay ${a.vencidos} lotes caducados con existencia.`, to: '/lotes?f=vencidos', tone: 'warn' })
+  if (security.data) avisos.push({ text: `${security.data} intentos no autorizados en las últimas 24 h.`, to: '/bitacora?tipo=security', tone: 'warn' })
+
+  function refresh() { void qc.invalidateQueries() }
+  function fullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void document.documentElement.requestFullscreen?.()
+  }
+
   return (
-    <>
-      <PageHeader title={`Bienvenido · ${company.company_name}`} subtitle={`Sucursal activa: ${branch?.name ?? '—'} · Rol: ${company.role_name}`} />
-      {counts.isLoading ? <Spinner /> : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat icon={Building2} label="Sucursales activas" value={counts.data?.branches ?? 0} to="/sucursales" />
-          <Stat icon={CreditCard} label="Cajas registradas" value={counts.data?.registers ?? 0} to="/cajas" />
-          {counts.data?.users != null && <Stat icon={Users} label="Usuarios activos" value={counts.data.users} to="/usuarios" />}
-        </div>
-      )}
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        {can('auditoria.ver') && (
-          <Card title={<span className="flex items-center gap-2"><ShieldAlert className="size-4 text-red-600" /> Eventos de seguridad recientes</span>}
-            actions={<Link to="/bitacora" className="text-sm text-brand-700 hover:underline">Ver bitácora</Link>}>
-            {security.isLoading ? <Spinner /> : security.data?.length ? (
-              <ul className="divide-y divide-slate-100 text-sm">
-                {security.data.map((e) => (
-                  <li key={e.id} className="flex justify-between gap-2 py-2">
-                    <span>{e.action.replace(/_/g, ' ')} · <span className="text-slate-500">{e.module}</span></span>
-                    <span className="whitespace-nowrap text-slate-500">{formatDateTime(e.created_at, timezone)}</span>
+    <div className="flex min-h-full flex-col gap-2">
+      <div className="grid flex-1 gap-2 xl:grid-cols-[1fr_400px]">
+        {/* Columna izquierda */}
+        <div className="flex min-w-0 flex-col gap-2">
+          <GroupBox title="Cajas activas" extra={<button onClick={refresh} title="Actualizar" aria-label="Actualizar" className="rounded-full bg-blue-600 p-1 text-white hover:bg-blue-700"><RefreshCw className="size-3" /></button>}>
+            <div className="overflow-x-auto rounded-sm border border-slate-400">
+              <table className="w-full min-w-[520px] text-left text-xs">
+                <thead className="bg-slate-100 uppercase text-slate-700">
+                  <tr>{['Clave caja', 'Nombre vendedor', 'Hora apertura', 'Departamento', 'Turno'].map((h) => <th key={h} className="border-r border-slate-300 px-2 py-1.5 font-semibold">{h}</th>)}</tr>
+                </thead>
+              </table>
+              <div className="flex h-24 items-center justify-center bg-brand-800 px-3 text-center text-sm text-slate-300 xl:h-28">
+                No hay turnos abiertos. La apertura de caja se habilita con el Punto de venta (Fase 3)
+                {stats.data && ` · ${stats.data.registers} caja(s) registradas en esta sucursal`}.
+              </div>
+            </div>
+          </GroupBox>
+
+          <div className="grid gap-2 md:grid-cols-2">
+            <GroupBox title="Ventas de todos los turnos abiertos:">
+              <ul className="text-[13px]">
+                {SALES_LINES.map((l, i) => (
+                  <li key={l} className={cx('flex justify-between px-2 py-0.5', i % 2 === 0 && 'bg-blue-50', l === 'A crédito' && 'text-blue-700')}>
+                    <span>{l}:</span><span className="text-slate-400">—</span>
                   </li>
                 ))}
               </ul>
-            ) : <p className="text-sm text-slate-500">Sin eventos de seguridad.</p>}
-          </Card>
-        )}
-        <Card title="Estado de implementación">
-          <p className="text-sm text-slate-600">
-            Fase actual: <b>{CURRENT_PHASE}</b> (fundamentos: empresa, sucursales, usuarios, permisos y auditoría).
-            Los indicadores de ventas, caja, inventario y cuentas se agregarán aquí cuando sus módulos estén
-            operativos (Fases 2 a 5), siempre calculados desde la base de datos.
-          </p>
-        </Card>
+              <p className="mt-1 border-t border-slate-300 px-2 pt-1 text-right text-xs text-slate-500">Se calculará desde las ventas registradas (Punto de venta, Fase 3)</p>
+            </GroupBox>
+
+            <div className="flex flex-col gap-2">
+              <GroupBox title="Estadística de ventas de turnos abiertos:">
+                <ul className="text-[13px]">
+                  {['Ventas totales', 'Núm. devoluciones', 'Núm. de facturas'].map((l, i) => (
+                    <li key={l} className={cx('flex justify-between px-2 py-1', i % 2 === 0 && 'bg-blue-50')}><span>{l}:</span><span className="text-slate-400">—</span></li>
+                  ))}
+                  {stats.data?.products != null && <li className="flex justify-between px-2 py-1"><span>Productos activos:</span><b className="text-emerald-700">{stats.data.products}</b></li>}
+                  {stats.data?.suppliers != null && <li className="flex justify-between bg-blue-50 px-2 py-1"><span>Proveedores activos:</span><b className="text-emerald-700">{stats.data.suppliers}</b></li>}
+                </ul>
+              </GroupBox>
+              <GroupBox title="¡AVISOS!" className="flex-1">
+                <ul className="flex flex-col gap-1.5 px-1 text-[13px]">
+                  <li className="flex items-center gap-2 text-slate-700"><Info className="size-4 text-emerald-600" /> Sucursal: <b>{branch?.name}</b></li>
+                  <li className="flex items-center gap-2 text-slate-700"><ShieldCheck className="size-4 text-blue-600" /> Datos protegidos en la nube con acceso por permisos</li>
+                  {(alerts.isLoading || security.isLoading) && <li className="text-slate-400">Revisando avisos…</li>}
+                  {avisos.map((v) => (
+                    <li key={v.text}>
+                      <Link to={v.to ?? '/'} className="flex items-center gap-2 text-amber-800 hover:underline"><AlertCircle className="size-4 shrink-0 text-red-600" /> {v.text}</Link>
+                    </li>
+                  ))}
+                  {!alerts.isLoading && !security.isLoading && avisos.length === 0 && (
+                    <li className="flex items-center gap-2 text-emerald-700"><CheckCircle2 className="size-4" /> Sin avisos pendientes.</li>
+                  )}
+                </ul>
+              </GroupBox>
+            </div>
+          </div>
+          {/* Sistema */}
+          <GroupBox title="Sistema">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { label: 'Acerca de', icon: Info, color: 'text-blue-600', onClick: () => setAbout(true) },
+                ...(can(['configuracion.editar', 'empresa.ver']) ? [{ label: 'Configuración', icon: Settings, color: 'text-slate-600', onClick: () => nav('/configuracion') }] : []),
+                { label: 'Actualizar datos', icon: RefreshCw, color: 'text-emerald-600', onClick: refresh },
+                { label: 'Pantalla completa', icon: Expand, color: 'text-indigo-600', onClick: fullscreen },
+              ].map((b) => (
+                <button key={b.label} onClick={b.onClick}
+                  className="flex h-16 w-24 flex-col items-center justify-center gap-0.5 rounded-sm border border-slate-400/70 bg-gradient-to-b from-slate-100 to-slate-300 text-[13px] text-slate-800 shadow-sm hover:border-blue-500 hover:from-blue-50 hover:to-blue-200">
+                  <b.icon className={cx('size-6', b.color)} strokeWidth={1.8} />{b.label}
+                </button>
+              ))}
+              <div className="ml-auto hidden items-center sm:flex"><BrandLogo className="h-12 w-auto" /></div>
+            </div>
+          </GroupBox>
+        </div>
+
+        {/* Columna derecha: botonera por pestañas */}
+        <section className="order-first flex flex-col rounded border border-slate-300 bg-white/90 p-2 shadow-sm xl:order-none xl:min-h-[420px]">
+          <div role="tablist" className="flex flex-wrap gap-0.5 border-b border-slate-300">
+            {tabs.map((p) => (
+              <button key={p.key} role="tab" aria-selected={p.key === tab?.key} onClick={() => setParams({ p: p.key }, { replace: true })}
+                className={cx('-mb-px rounded-t border px-3 py-1.5 text-[15px]', p.key === tab?.key ? 'border-slate-300 border-b-white bg-white font-semibold text-blue-800' : 'border-transparent bg-slate-200 text-slate-700 hover:bg-slate-100')}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 grid flex-1 auto-rows-min grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-4 md:grid-cols-5 xl:max-h-[calc(100dvh-190px)] xl:grid-cols-3">
+            {tab?.tiles.map((t) => <TileButton key={t.label} t={t} />)}
+          </div>
+          {!tab && <p className="p-4 text-sm text-slate-500">Su rol no tiene módulos asignados. Pida acceso al administrador.</p>}
+        </section>
       </div>
-    </>
+
+      <Modal open={about} onClose={() => setAbout(false)} title="Acerca del sistema"
+        footer={<Button onClick={() => setAbout(false)}>Cerrar</Button>}>
+        <div className="flex flex-col items-center gap-3 text-center text-sm text-slate-700">
+          <BrandLogo className="h-20 w-auto" />
+          <p><b>Sistema de gestión y punto de venta</b> de {company.company_name}.</p>
+          <p>Fase en producción: <b>{CURRENT_PHASE}</b> de 6 · Empresa, usuarios, permisos, auditoría, productos, inventario y proveedores.</p>
+          <p className="text-xs text-slate-500">Base de datos PostgreSQL en la nube con seguridad por filas, bitácora inmutable y operaciones transaccionales.</p>
+        </div>
+      </Modal>
+    </div>
   )
 }
