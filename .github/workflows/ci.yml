@@ -15,10 +15,7 @@ jobs:
       - run: npm ci
       - run: npx tsc -b
       - run: npm test
-      - run: npm run build
-        env:
-          VITE_SUPABASE_URL: https://ci.supabase.co
-          VITE_SUPABASE_ANON_KEY: ci
+      - run: npx vite build --outDir dist-check --emptyOutDir
 
   database:
     runs-on: ubuntu-latest

@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && node scripts/clean-build.mjs && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:db": "bash supabase/tests/run_local.sh"
+    "test:db": "bash supabase/tests/run_local.sh",
+    "check:build": "tsc -b && vite build --outDir dist-check --emptyOutDir"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -1,0 +1,1 @@
+import{j as e,k as t}from"./index-DYifregd.js";function n(n){return e({queryKey:[`branches`,n],queryFn:async()=>{let{data:e,error:r}=await t.from(`branches`).select(`*`).eq(`company_id`,n).order(`is_main`,{ascending:!1}).order(`name`);if(r)throw r;return e}})}var r=/^[A-Za-z0-9_-]{1,20}$/;export{n,r as t};

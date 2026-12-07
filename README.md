@@ -20,38 +20,37 @@ finanzas, reportes y auditoría. Funciona en computadora, tablet y celular.
 
 ## Puesta en marcha
 
-### 1. Supabase
+**Sitio:** <https://negocio360oficial-bit.github.io/FERRETERIA-MONTEMART/>
+**Supabase:** proyecto `FERRETERIA MONTEMART` (ref `tygpjsdbferfkohjsyji`). La migración de la Fase 1 y la Edge Function `admin-users` ya están aplicadas.
 
-1. Crear un proyecto en <https://supabase.com> (región `us-east-1`).
-2. **SQL Editor** → pegar y ejecutar, en orden, los archivos de `supabase/migrations/`.
-3. **Authentication → Sign In / Providers → Email**: desactivar *Allow new users to sign up* después de crear su usuario administrador (los demás usuarios los crea el sistema).
-4. **Authentication → URL Configuration**: agregar la URL pública (ej. `https://negocio360oficial-bit.github.io/FERRETERIA-MONTEMART/`) en *Site URL* y *Redirect URLs*.
-5. Desplegar la Edge Function de alta de usuarios (requiere la [CLI de Supabase](https://supabase.com/docs/guides/cli)):
-   ```bash
-   supabase login
-   supabase link --project-ref <REF_DEL_PROYECTO>
-   supabase functions deploy admin-users
-   ```
-   La clave `service_role` la inyecta Supabase en la función; **nunca** se coloca en el frontend ni en el repositorio.
+### Primer usuario (una sola vez)
 
-### 2. Primer usuario
+1. Supabase → **Authentication → Users → Add user → Create new user**: correo + contraseña, marcar *Auto Confirm User*.
+2. Entrar al sitio con ese usuario → registrar la empresa → queda como **Superadministrador**.
+3. Desde **Usuarios** se crean los demás (cajeros, vendedores…).
+4. Recomendado: **Authentication → Sign In / Providers → Email → desactivar "Allow new users to sign up"**.
+5. **Authentication → URL Configuration**: *Site URL* y *Redirect URLs* = la URL del sitio (para recuperación de contraseña e invitaciones).
 
-En Supabase → **Authentication → Users → Add user** (correo + contraseña, marcar *Auto confirm*).
-Ingrese al sistema con ese usuario: le pedirá registrar la empresa y quedará como **Superadministrador**.
+### Cómo se publica
 
-### 3. Desarrollo local
+GitHub Pages sirve la **raíz de la rama `main`**. El código fuente vive en `src/` y la compilación
+se escribe en la raíz (`index.html`, `assets/`, `brand/`, `favicon.svg`). Para publicar cambios:
 
 ```bash
-cp .env.example .env.local   # completar URL y clave anon
+npm install
+npm run build
+git add -A && git commit -m "..." && git push
+```
+
+La URL y la clave **publicable** de Supabase van incluidas en `src/lib/supabase.ts` (son públicas por diseño;
+la seguridad la dan RLS y las funciones del servidor). Para apuntar a otro proyecto: `.env.local` (ver `.env.example`).
+
+### Desarrollo local
+
+```bash
 npm install
 npm run dev
 ```
-
-### 4. Publicación en GitHub Pages
-
-1. Repositorio → **Settings → Pages → Source: GitHub Actions**.
-2. **Settings → Secrets and variables → Actions → Variables**: crear `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
-3. Cada push a `main` compila, prueba y publica (`.github/workflows/deploy-pages.yml`).
 
 ## Pruebas
 
@@ -64,7 +63,7 @@ npm run test:db     # migraciones + pruebas de seguridad RLS sobre PostgreSQL lo
 ## Estructura
 
 ```
-src/
+src/              código fuente (index.html de desarrollo, main.tsx)
   auth/            sesión, recuperación de contraseña
   context/         empresa y sucursal activas, permisos efectivos
   components/      UI reutilizable (tablas → tarjetas en móvil, modales, toasts)

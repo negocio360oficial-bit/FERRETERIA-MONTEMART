@@ -9,4 +9,6 @@
   - Dinero en `numeric`; nunca borrar registros comerciales (usar estados/anulaciones).
   - Nunca usar la clave service_role en el frontend; `.env*` no se versiona.
 - Migraciones nuevas: `supabase/migrations/AAAAMMDDHHMMSS_descripcion.sql` (no editar migraciones ya aplicadas en producción).
+- GitHub Pages publica la raíz de `main`: después de cambiar `src/`, ejecutar `npm run build` y commitear `index.html` + `assets/` de la raíz.
+- Supabase: proyecto `tygpjsdbferfkohjsyji`. Aplicar cada migración nueva también en el proyecto.
 - Verificar antes de commit: `npx tsc -b && npm test && npm run build` y `npm run test:db` (PostgreSQL local).

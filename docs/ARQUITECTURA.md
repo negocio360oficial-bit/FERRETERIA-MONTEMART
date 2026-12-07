@@ -42,7 +42,7 @@ Toma como referencia funcional Akasia Punto de Venta, pero con identidad, códig
 │ PostgreSQL 15+: esquema public (expuesto, con RLS) + esquema app (funciones internas, NO       │
 │                 expuesto por la API)                                                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
-Hosting del frontend: GitHub Pages (estático, HashRouter, base relativa) vía GitHub Actions.
+Hosting del frontend: GitHub Pages desde la raíz de `main` (sitio compilado commiteado; HashRouter, base relativa).
 ```
 
 **Principios**
@@ -203,7 +203,7 @@ erDiagram
 
 ## 9. Decisiones que necesitan confirmación del cliente
 
-1. **Proyecto Supabase**: crear el proyecto (región recomendada: `us-east-1`) y plan (Free para pruebas; **Pro** para producción por backups diarios, PITR y sin pausa por inactividad).
+1. **Plan de Supabase**: el proyecto existe (us-east-1). Free sirve para pruebas; para producción se recomienda **Pro** (backups diarios, PITR, sin pausa por inactividad).
 2. **Facturación fiscal DGI**: ¿emiten facturas con numeración autorizada por la DGI (talonarios/imprenta) o solo tickets internos? ¿Necesitarán facturación electrónica más adelante?
 3. **Impuestos**: ¿todos los precios incluyen IVA 15 %? ¿Hay productos exentos? ¿Aplican retenciones (IR 2 %, IMI 1 %) a clientes grandes?
 4. **Dólares**: ¿aceptan pagos en USD en caja? ¿Con qué tipo de cambio (BCN del día o propio)?
@@ -215,4 +215,4 @@ erDiagram
 10. **Migración desde Akasia**: ¿se pueden exportar productos, clientes y saldos a Excel/CSV desde el sistema actual?
 11. **Impresoras**: modelo de las impresoras térmicas (80 o 58 mm) y si hay gaveta de dinero.
 12. **Módulos opcionales**: ¿usan apartados, arrendamiento de maquinaria, servicios periódicos o promociones?
-13. **Dominio**: ¿publicar en `negocio360oficial-bit.github.io/FERRETERIA-MONTEMART` o en un dominio propio (como hicieron con INDUSTRIAL505)?
+13. **Dominio**: hoy en `negocio360oficial-bit.github.io/FERRETERIA-MONTEMART`; ¿se usará un dominio propio más adelante?

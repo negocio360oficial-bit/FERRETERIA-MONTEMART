@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" role="img" aria-label="Ferretería MonteMart">
+  <title>Ferretería MonteMart</title>
+  <defs>
+    <path id="arc" d="M 225 205 Q 520 20 800 205"/>
+    <style>
+      .t { font-family: "Arial Black", "Archivo Black", "Helvetica Neue", Impact, sans-serif; font-weight: 900; paint-order: stroke; stroke: #fff; stroke-linejoin: round; }
+      .navy { fill: #262b4d; } .orange { fill: #f05a22; } .steel { fill: #a9adc4; } .steel-d { fill: #7d8199; }
+      .o { stroke: #fff; stroke-width: 9; stroke-linejoin: round; }
+    </style>
+  </defs>
+
+  <!-- FERRETERÍA en arco (la llave forma la F) -->
+  <text class="t orange" font-size="74" stroke-width="12" letter-spacing="3">
+    <textPath href="#arc" startOffset="53%" text-anchor="middle">ERRETERÍA</textPath>
+  </text>
+
+  <!-- Pico (forma la primera T) -->
+  <g class="o">
+    <rect x="470" y="150" width="38" height="226" rx="12" transform="rotate(14 489 265)" class="navy"/>
+    <path d="M 400 168 Q 470 120 560 128 Q 640 140 690 190 Q 620 165 560 166 L 556 186 L 468 178 Q 440 176 400 168 Z" class="orange"/>
+  </g>
+
+  <!-- MONTEMART -->
+  <text class="t navy" x="36" y="340" font-size="150" stroke-width="16" textLength="150" lengthAdjust="spacingAndGlyphs">M</text>
+  <text class="t navy" x="338" y="340" font-size="150" stroke-width="16" textLength="128" lengthAdjust="spacingAndGlyphs">N</text>
+  <text class="t navy" x="548" y="340" font-size="150" stroke-width="16" textLength="338" lengthAdjust="spacingAndGlyphs">EMAR</text>
+
+  <!-- Llave de tubo (forma la F) -->
+  <g class="o" transform="rotate(-28 190 200)">
+    <rect x="172" y="150" width="44" height="170" rx="14" class="orange"/>
+    <path d="M 150 70 L 240 70 L 240 112 L 206 112 L 206 158 L 182 158 L 182 112 L 150 112 Z" class="steel"/>
+    <rect x="150" y="48" width="70" height="22" rx="6" class="steel-d"/>
+  </g>
+  <!-- Tuerca (forma la O) -->
+  <g class="o">
+    <polygon points="262,200 330,238 330,316 262,354 194,316 194,238" class="steel"/>
+    <polygon points="262,236 298,256 298,298 262,318 226,298 226,256" class="steel-d"/>
+    <polygon points="262,252 284,264 284,290 262,302 240,290 240,264" fill="#fff" stroke="none"/>
+  </g>
+
+  <!-- Perno (forma la última T) -->
+  <g class="o">
+    <rect x="880" y="188" width="104" height="40" rx="8" class="steel"/>
+    <rect x="912" y="224" width="40" height="122" rx="6" class="steel"/>
+    <g stroke="#7d8199" stroke-width="7" fill="none" stroke-linecap="round">
+      <path d="M 908 250 L 956 240"/><path d="M 908 270 L 956 260"/><path d="M 908 290 L 956 280"/><path d="M 908 310 L 956 300"/><path d="M 908 330 L 956 320"/>
+    </g>
+  </g>
+
+</svg>

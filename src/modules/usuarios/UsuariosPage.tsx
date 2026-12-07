@@ -55,6 +55,7 @@ export default function UsuariosPage() {
         body: {
           company_id: companyId, email: f.email, full_name: f.full_name, password: f.mode === 'password' ? f.password : undefined,
           role_id: f.role_id, all_branches: f.all_branches, branch_ids: f.branch_ids,
+          redirect_to: `${window.location.origin}${window.location.pathname}#/restablecer`,
         },
       })
       if (error) {

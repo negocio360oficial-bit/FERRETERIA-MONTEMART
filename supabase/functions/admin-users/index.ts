@@ -23,6 +23,7 @@ type Body = {
   role_id: string
   all_branches: boolean
   branch_ids: string[]
+  redirect_to?: string
 }
 
 const UUID = /^[0-9a-f-]{36}$/i
@@ -76,7 +77,8 @@ Deno.serve(async (req) => {
     if (error) return json({ ok: false, message: error.message }, 400)
     userId = data.user.id
   } else {
-    const redirectTo = `${req.headers.get('origin') ?? ''}/#/restablecer`
+    // URL de la app (Supabase solo la acepta si está en Authentication > URL Configuration).
+    const redirectTo = /^https?:\/\//.test(body.redirect_to ?? '') ? body.redirect_to : undefined
     const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { data: { full_name: fullName }, redirectTo })
     if (error) return json({ ok: false, message: error.message }, 400)
     userId = data.user.id
