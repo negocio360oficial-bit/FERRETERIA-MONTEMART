@@ -1,0 +1,39 @@
+import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '@/auth/AuthProvider'
+import { Button, ErrorBox, Field, Input } from '@/components/ui'
+import { friendlyError } from '@/lib/errors'
+import { AuthLayout } from './AuthLayout'
+
+export default function LoginPage() {
+  const { signIn } = useAuth()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      await signIn(email, password)
+    } catch (err) {
+      setError(friendlyError(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AuthLayout title="Ingrese con su usuario">
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <Field label="Correo electrónico">{(id) => <Input id={id} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+        <Field label="Contraseña">{(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+        <ErrorBox error={error} />
+        <Button type="submit" loading={busy} className="w-full">Ingresar</Button>
+        <Link to="/recuperar" className="text-center text-sm text-brand-700 hover:underline">¿Olvidó su contraseña?</Link>
+      </form>
+    </AuthLayout>
+  )
+}

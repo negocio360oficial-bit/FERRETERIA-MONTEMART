@@ -1,0 +1,218 @@
+# MonteMart ERP · Propuesta de arquitectura
+
+Sistema ERP/POS web propio para **Ferretería MonteMart** (Nicaragua, moneda base NIO).
+Toma como referencia funcional Akasia Punto de Venta, pero con identidad, código y base de datos propios.
+
+---
+
+## 1. Análisis de las capturas de referencia (Akasia)
+
+| Pantalla | Qué muestra | Cómo se traduce al sistema nuevo |
+|---|---|---|
+| **Punto de venta** | Caja `PRINCIPAL`, turno `354`, usuario; cliente "PÚBLICO EN GENERAL" con NUC; búsqueda por código/nombre con escáner; grilla C. Barras / Cant / Unidad / Producto / P(lista de precio) / Costo uni. / Importe / Total; atajos F2–F10 (artículo genérico, cantidad, eliminar, descuento individual, cambiar precio, checar precios, entradas, salidas); cotización, venta en espera, devoluciones, ventas, facturas, cerrar turno; "última venta: total, recibió, cambio"; subtotal, descuento, IVA, IEPS, retención; documento de impresión (TICKET); moneda NIO | Módulo **POS** (Fase 3) con atajos de teclado equivalentes, cliente genérico por defecto, 5 listas de precio, cobro mediante RPC transaccional, panel de "última venta". IEPS/retención son de México: aquí se usará un **catálogo de impuestos configurable** (IVA 15 % por defecto, exentos, retenciones IR/IMI cuando aplique). |
+| **Administración de sucursal** | Cajas activas (clave, vendedor, apertura, departamento, turno); totales de turnos abiertos por forma de pago (efectivo, tarjeta crédito/débito, cheque, transferencia, a crédito, entradas/salidas extraordinarias, abonos, devoluciones); estadísticas; avisos (productos agotados, por agotarse, cuentas por pagar, **86 ventas a crédito vencidas**) | **Panel principal** con KPIs y alertas calculados por consultas/vistas en PostgreSQL. El crédito vencido es un problema real del negocio: la cartera de crédito (Fase 4) es prioritaria. |
+| **Pestaña Productos** | Catálogo, lotes/caducidad, nuevo producto, kit, recepción de mercancía y de embarques, historial E/S, productos recepción, cuentas por pagar, proveedores, unidades, impuestos, nuevo inventario, historial de inventarios, promociones, inventario bajo, caducados, códigos de barras, checador de precios, categorías | Módulos **Productos**, **Inventarios**, **Compras** (Fases 2 y 4). Promociones e impresión de etiquetas de código de barras se planifican como extensiones. |
+| **Pestaña Ventas** | Punto de venta, arrendamiento de maquinaria, catálogo de ventas, tickets de apartado, productos vendidos, servicios periódicos, facturas, estudiantes, cortes de caja, entradas y salidas, clientes, clientes con crédito, abonos, reimpresión, ganancias, cotizaciones | **Ventas**, **Clientes**, **Caja**. *Arrendamiento, estudiantes y servicios periódicos* quedan como **módulos opcionales** (no se construyen salvo que el negocio los necesite). *Apartados* se evaluará con el cliente. |
+| **Pestaña Empresa** | Empresa, sucursales, departamentos, cajas, gastos generales, ingresos generales, flujo de efectivo | **Empresa y sucursales** (Fase 1, hecho) y **Finanzas** (Fase 4). |
+| **Pestaña Usuarios** | Catálogo, agregar usuario, bitácora de movimientos, log de recargas/servicios, registro de eventos | **Usuarios, roles y permisos** + **Bitácora** (Fase 1, hecho). |
+| **Pestaña Base de datos** | Desbloquear opciones, respaldar base de datos | **Respaldos** gestionados por Supabase (PITR/backups diarios) + exportación lógica verificable (Fase 6). |
+
+**Observación importante:** las capturas muestran que la instalación actual de Akasia es una copia **sin licencia** ("Cracked By KarMa"). Además del riesgo legal, una copia alterada puede contener código malicioso y la base de datos está en `localhost` de un solo equipo, sin respaldo externo. Recomendamos migrar al sistema nuevo y, mientras tanto, **respaldar esos datos** y no usar ese equipo para banca en línea.
+
+---
+
+## 2. Arquitectura
+
+```
+┌───────────────────────────── Navegador (PC / tablet / celular) ─────────────────────────────┐
+│ React 19 + TypeScript + Vite + Tailwind 4                                                      │
+│  ├─ modules/<módulo>/   pantallas + api.ts (consultas React Query)                             │
+│  ├─ components/         UI reutilizable (tabla→tarjetas en móvil, modales, toasts, confirmación)│
+│  ├─ context/            empresa/sucursal activa + permisos efectivos (desde el servidor)       │
+│  └─ lib/                cliente Supabase (solo clave anon), dinero, errores                    │
+└───────────────┬──────────────────────────────────────────────────────────────────────────────┘
+                │ HTTPS + JWT del usuario
+┌───────────────▼──────────────── Supabase ────────────────────────────────────────────────────┐
+│ Auth (correo+contraseña, recuperación, refresco de sesión, rate-limit)                         │
+│ PostgREST → tablas con RLS (lecturas y CRUD simple de catálogos)                               │
+│ RPC (funciones SQL SECURITY DEFINER) → operaciones críticas atómicas (venta, cobro, cierre…)   │
+│ Edge Functions (Deno) → tareas que requieren service_role (alta de usuarios) o servicios       │
+│                          externos (correo, futura facturación electrónica)                     │
+│ Storage → logos, imágenes de productos, adjuntos (buckets privados con políticas)              │
+│ PostgreSQL 15+: esquema public (expuesto, con RLS) + esquema app (funciones internas, NO       │
+│                 expuesto por la API)                                                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+Hosting del frontend: GitHub Pages (estático, HashRouter, base relativa) vía GitHub Actions.
+```
+
+**Principios**
+
+1. **El servidor decide.** Ocultar botones es solo comodidad; cada escritura pasa por RLS o por una RPC que valida permisos con `auth.uid()`.
+2. **Operaciones de negocio = RPC transaccionales.** El navegador nunca escribe directamente ventas, pagos, existencias ni movimientos de caja; llama a una función que hace todo o nada.
+3. **Inmutabilidad contable.** Ventas, movimientos de inventario, pagos y bitácora no se editan ni se borran: se anulan o se compensan con un documento nuevo.
+4. **Dinero en `NUMERIC`.** En el navegador solo se muestran/estiman montos (aritmética en centavos enteros); el total válido lo calcula PostgreSQL.
+5. **Idempotencia.** Cada operación de cobro lleva una `client_request_id` (UUID) con restricción `UNIQUE`: un doble clic o un reintento por red no duplica la venta.
+
+---
+
+## 3. Mapa de módulos
+
+| # | Módulo | Pantallas principales | Fase | Estado |
+|---|---|---|---|---|
+| 1 | Panel principal | KPIs, gráficos por período/sucursal/vendedor, alertas | 1 → 5 | Base hecha |
+| 2 | Punto de venta | Venta, carrito, cobro mixto, espera, cotización, checador de precios, reimpresión | 3 | Pendiente |
+| 3 | Productos | Catálogo, categorías, marcas, unidades, impuestos, precios (5 listas), códigos de barras, kits, lotes, importar/exportar, historial de precios | 2 | Pendiente |
+| 4 | Inventarios | Existencias por sucursal/bodega, entradas, salidas, ajustes, traslados, inventario físico, kardex, bajo stock, por vencer | 2 | Pendiente |
+| 5 | Compras y proveedores | Proveedores, órdenes, compras, recepción parcial, cuentas por pagar, pagos | 2 (proveedores) / 4 | Pendiente |
+| 6 | Ventas | Catálogo de ventas, detalle, devoluciones, anulaciones, cortes de caja | 3 | Pendiente |
+| 7 | Clientes | Catálogo, crédito, estado de cuenta, abonos, morosos | 4 | Pendiente |
+| 8 | Facturación | Series y numeración, documentos emitidos, notas de crédito | 1 (series) / 5 | Series hecho |
+| 9 | Finanzas | Gastos, ingresos, flujo de efectivo, utilidad bruta/neta | 4 | Pendiente |
+| 10 | Empresa y sucursales | Empresa, sucursales, departamentos, cajas | 1 | **Hecho** |
+| 11 | Usuarios y permisos | Usuarios, roles, matriz de permisos, acceso por sucursal | 1 | **Hecho** |
+| 12 | Reportes | Centro de reportes con filtros y exportación Excel/CSV/PDF | 5 | Pendiente |
+| 13 | Configuración | Moneda, redondeo, impuestos, candados operativos, ticket | 1 | **Hecho** |
+| 14 | Seguridad y auditoría | Bitácora inmutable, eventos de seguridad | 1 | **Hecho** |
+| — | Opcionales | Arrendamiento, servicios periódicos, apartados, promociones, estudiantes | A demanda | — |
+
+---
+
+## 4. Modelo de base de datos
+
+Convenciones: PK `uuid`, `company_id` en toda tabla de negocio, `branch_id` donde la operación ocurre en una sucursal, `created_at/updated_at`, estados con `CHECK`, montos `numeric(14,2)`, cantidades `numeric(14,3)`, costos `numeric(14,4)`.
+
+### 4.1 Fase 1 (implementado · `supabase/migrations/20261207000001_fundamentos.sql`)
+
+```mermaid
+erDiagram
+  companies ||--|| company_settings : configura
+  companies ||--o{ branches : tiene
+  companies ||--o{ departments : tiene
+  branches  ||--o{ registers : tiene
+  companies ||--o{ roles : define
+  roles     ||--o{ role_permissions : otorga
+  permissions ||--o{ role_permissions : ""
+  companies ||--o{ company_members : ""
+  auth_users ||--o{ company_members : pertenece
+  auth_users ||--|| profiles : ""
+  roles ||--o{ company_members : asigna
+  company_members ||--o{ user_branch_access : accede
+  branches ||--o{ user_branch_access : ""
+  branches ||--o{ document_sequences : numera
+  companies ||--o{ audit_logs : registra
+```
+
+### 4.2 Fases siguientes (diseño)
+
+**Catálogo** — `product_categories` (árbol, `parent_id`), `product_brands`, `product_units` (código, nombre, decimales permitidos), `tax_rates` (nombre, tasa, tipo: IVA/exento/retención), `products` (código interno único por empresa, nombre, descripción, categoría, marca, unidad, impuesto, `cost` actual, stock mín/máx por defecto, `is_kit`, `tracks_lots`, `allow_generic_price`, estado, imagen en Storage), `product_barcodes` (varios códigos por producto, `UNIQUE(company_id, barcode)`), `price_lists` (hasta 5 por empresa: Público, Mayorista, Especial…), `product_prices` (producto × lista → precio, `UNIQUE`), `product_price_history` (llenada por trigger), `product_kit_items` (kit → componente × cantidad), `product_suppliers`.
+
+**Inventario** — `warehouses` (bodegas por sucursal; una por defecto), `inventory_stock` (producto × bodega → `quantity`, `reserved`, mín/máx; **solo la modifica `app.apply_movement()`**), `product_lots` (lote, fabricación, vencimiento, cantidad recibida/disponible, proveedor), `inventory_movements` (tipo: venta, devolución, compra, entrada, salida, ajuste, traslado_salida, traslado_entrada, inventario_fisico, kit; cantidad con signo, `qty_before`, `qty_after`, costo unitario, referencia polimórfica `ref_type/ref_id`, usuario, observaciones; **append-only**), `inventory_transfers` + items, `inventory_sessions` + `inventory_session_items` (conteo físico con estados borrador → contado → autorizado → aplicado).
+
+**Compras** — `suppliers`, `purchase_orders` + items (sin efecto en inventario), `purchases` (documento del proveedor) + items, `purchase_receipts` + items (recepciones parciales; **aquí** se genera el movimiento de inventario y se actualiza el costo promedio), `accounts_payable` (por compra a crédito, vencimiento, saldo), `supplier_payments`.
+
+**Ventas / caja** — `cash_sessions` (turno: caja, usuario, apertura, fondo inicial, estado abierto/cerrado/reabierto; índice único parcial `UNIQUE(register_id) WHERE status='abierto'`), `cash_movements` (entrada/salida extraordinaria, gasto en caja, retiro; append-only), `cash_closures` (conteo por denominación y por método, esperado vs. contado, diferencia; inmutable), `customers` (cliente "PÚBLICO EN GENERAL" sembrado por empresa; tipo, límite de crédito, días de crédito, lista de precio), `sales` (número de documento, sucursal, caja, turno, cliente, vendedor, subtotal, descuento, impuesto, total, costo total, estado: completada/anulada, `client_request_id UNIQUE`), `sale_items` (precio de lista y precio aplicado, descuento, impuesto, costo al momento de la venta, lote), `payment_methods` (efectivo, tarjeta crédito, débito, transferencia, cheque, crédito, configurables), `sale_payments` (método, monto, referencia, cambio), `sale_returns` + items (referencia a `sale_items`, cantidad ≤ vendida − devuelta, reingresa a inventario sí/no, reembolso o saldo a favor), `suspended_sales` (carrito en espera, por caja), `quotations` + items (vigencia, conversión a venta).
+
+**Cartera** — `accounts_receivable` (una por venta a crédito: total, saldo, vencimiento, estado), `customer_payments` (abono, método, turno de caja si es en efectivo), `payment_allocations` (abono → una o varias cuentas; también para proveedores).
+
+**Finanzas** — `expense_categories`, `expenses`, `income_categories`, `general_income` (con adjunto, sucursal, método, anulación documentada), vistas de flujo de efectivo.
+
+**Documentos y sistema** — `invoices` (documento emitido: tipo, serie, número, venta, datos fiscales del cliente; `UNIQUE(branch_id, doc_type, series, number)`), `attachments` (Storage), `notifications`.
+
+**Relaciones clave de integridad**
+
+* Una venta → N `sale_items` → N `inventory_movements` (uno por componente si es kit, uno por lote si aplica FEFO).
+* Una venta → N `sale_payments`; si hay método "crédito" → 1 `accounts_receivable`.
+* Una venta en efectivo pertenece a un `cash_session`; el cierre suma `sale_payments` + `cash_movements` + `customer_payments` del turno.
+* Una devolución → referencia `sale_items` originales → movimientos de reingreso → reembolso (`cash_movements`) o nota de crédito.
+* Una recepción de compra → movimientos de entrada + lotes + actualización de costo + `accounts_payable` si es a crédito.
+
+---
+
+## 5. Riesgos de seguridad identificados y mitigación
+
+| Riesgo | Mitigación |
+|---|---|
+| Fuga entre empresas (multi-tenant) | `company_id` en todo; RLS con `app.is_member()`; pruebas automatizadas de aislamiento. |
+| Acceso a sucursales no autorizadas | `app.can_access_branch()` en políticas de toda tabla con `branch_id`. |
+| Escalada de privilegios (un admin se da más permisos, se vuelve superadmin) | Membresías y permisos solo vía RPC; nadie modifica su propio acceso; nadie otorga permisos que no tiene; solo un superadmin crea/modifica superadmins. **Probado.** |
+| Exposición de `service_role` | Solo en Edge Functions (variable de entorno del servidor). El frontend usa la clave `anon`, pública por diseño. `.env` ignorado por git. |
+| Manipulación de precios/totales desde el navegador | La RPC de venta recalcula precios desde `product_prices`, valida descuentos contra permisos y límites, ignora totales enviados por el cliente. |
+| Ventas duplicadas (doble clic, reintento) | `client_request_id UNIQUE`; botón deshabilitado durante el envío; la RPC devuelve la venta existente si ya se registró. |
+| Inventario inconsistente por concurrencia | `SELECT … FOR UPDATE` sobre `inventory_stock` en orden determinista (por `product_id`) para evitar *deadlocks*; `CHECK (quantity >= 0)` salvo configuración. |
+| Alteración de historial | Triggers que bloquean `UPDATE/DELETE` en ventas cerradas, movimientos, cierres y bitácora; `REVOKE` explícito. |
+| Funciones `SECURITY DEFINER` secuestrables | `SET search_path = ''` y nombres calificados en todas. |
+| Fuerza bruta en login | Rate-limit de Supabase Auth (configurable en el panel), contraseñas mín. 10 caracteres, opción de CAPTCHA (hCaptcha/Turnstile) en Auth. |
+| Registro abierto de cuentas | **Desactivar "Allow new users to sign up"** en Supabase: los usuarios los crea el administrador. `create_company` limita 3 empresas por usuario. |
+| Intentos no autorizados sin rastro | Las RPC sensibles registran el intento y devuelven el error **sin** lanzar excepción (una excepción revertiría también el registro). Los rechazos de RLS en escrituras directas quedan en los logs de la API de Supabase. |
+| XSS | React escapa por defecto; no se usa `dangerouslySetInnerHTML`; CSP recomendada al migrar a un hosting con cabeceras. |
+| Pérdida de datos | Backups diarios de Supabase + PITR (plan Pro) + exportación lógica programada y **prueba de restauración** periódica (Fase 6). |
+
+---
+
+## 6. Operaciones que requieren transacción (RPC)
+
+| RPC | Hace atómicamente |
+|---|---|
+| `create_company` ✅ | empresa, configuración, roles, matriz, caja, departamento, numeración, membresía superadmin |
+| `update_member`, `add_member`, `set_role_permissions` ✅ | validación de privilegios + cambio + bitácora |
+| `app.next_document_number` ✅ | numeración con bloqueo de fila, sin duplicados ni retrocesos |
+| `open_cash_session` / `close_cash_session` / `reopen_cash_session` | turno único por caja, cálculo de esperado vs. contado, diferencia, bitácora |
+| `register_cash_movement` | entrada/salida con turno abierto y permiso |
+| `checkout_sale` | idempotencia → validar turno, cliente, crédito → recalcular precios/impuestos/descuentos → bloquear existencias → venta + items + pagos → movimientos (kits, lotes FEFO) → CxC → número de documento → bitácora |
+| `void_sale` | anulación con permiso y motivo, reverso de inventario, pagos y CxC |
+| `create_sale_return` | validar cantidades pendientes de devolver → reingreso opcional → reembolso o saldo a favor |
+| `register_customer_payment` / `register_supplier_payment` | abono, distribución en cuentas, saldo, caja |
+| `receive_purchase` | recepción parcial, lotes, costo promedio, entrada de inventario, CxP |
+| `apply_inventory_movement` (entrada/salida/ajuste) | bloqueo, validación de negativos, movimiento + existencias |
+| `transfer_stock` | salida en origen + entrada en destino |
+| `apply_inventory_session` | ajustes por diferencias con autorización |
+| `convert_quotation_to_sale` | reutiliza `checkout_sale` |
+
+---
+
+## 7. Estrategia RLS
+
+* **Toda** tabla de `public` tiene RLS activado; `anon` no tiene privilegios.
+* Funciones auxiliares en el esquema **`app`** (no expuesto por PostgREST), `SECURITY DEFINER`, `STABLE`, `search_path=''`:
+  * `app.is_member(company)` — miembro activo de empresa activa.
+  * `app.is_superadmin(company)`.
+  * `app.has_perm(company, 'modulo.accion')` — vía `company_members → role_permissions`; el superadmin tiene todo.
+  * `app.can_access_branch(branch)` — `all_branches`, permiso `sucursales.todas` o fila en `user_branch_access`.
+* Patrón de políticas:
+  * **SELECT**: `is_member(company_id)` y, si hay sucursal, `can_access_branch(branch_id)`; datos sensibles exigen permiso (`auditoria.ver`, `usuarios.ver`, `finanzas.ver`, `productos.ver_costos` mediante vista/columna separada).
+  * **INSERT/UPDATE** de catálogos: `has_perm(company_id, '<permiso>')` en `USING` y `WITH CHECK`, más trigger que impide cambiar `company_id`.
+  * **DELETE**: revocado en tablas de negocio (se usan estados).
+  * **Tablas transaccionales** (ventas, pagos, movimientos, caja): sin políticas de escritura → solo escriben las RPC.
+* Los costos de compra se ocultan a quien no tenga `productos.ver_costos` mediante una vista `products_public` y RPC de lectura (RLS filtra filas, no columnas).
+* Pruebas: `supabase/tests/*.sql` simulan usuarios con `request.jwt.claim.sub` y verifican cada candado; corren en CI.
+
+---
+
+## 8. Plan por fases
+
+| Fase | Contenido | Criterio de terminado |
+|---|---|---|
+| **1 · Fundamentos** ✅ | Proyecto, Supabase, Auth, empresa, sucursales, departamentos, cajas, usuarios, roles, permisos, RLS, bitácora, numeración, diseño responsive, CI/CD | 45 verificaciones de seguridad SQL + pruebas unitarias + build en CI |
+| **2 · Productos e inventario** | Catálogo completo, 5 listas de precio, códigos de barras, unidades, impuestos, kits, lotes/FEFO, bodegas, existencias, entradas/salidas/ajustes, traslados, inventario físico, kardex, importar/exportar CSV/Excel, proveedores | Pruebas: movimiento nunca sin kardex, no negativos, concurrencia |
+| **3 · POS y caja** | Turnos, POS con escáner y atajos, carrito, cobro mixto, crédito, espera, cotizaciones, tickets 80/58 mm, catálogo de ventas, devoluciones, anulaciones, cortes | Pruebas 1, 2, 5, 6, 7, 13 de la lista obligatoria |
+| **4 · Clientes y finanzas** | Clientes, crédito y límites, CxC, abonos, estados de cuenta, morosos, compras/recepciones, CxP, gastos, ingresos, flujo de efectivo | Pruebas 3, 4 |
+| **5 · Administración y reportes** | Dashboard con gráficos, centro de reportes, exportación Excel/CSV/PDF, documentos emitidos, utilidad bruta/neta | Prueba 14 |
+| **6 · Pruebas y producción** | Pruebas E2E (Playwright), concurrencia, responsive, impresión, revisión de seguridad (advisors de Supabase), respaldo y restauración verificada, migración de datos desde Akasia | Lista completa de 15 pruebas |
+
+---
+
+## 9. Decisiones que necesitan confirmación del cliente
+
+1. **Proyecto Supabase**: crear el proyecto (región recomendada: `us-east-1`) y plan (Free para pruebas; **Pro** para producción por backups diarios, PITR y sin pausa por inactividad).
+2. **Facturación fiscal DGI**: ¿emiten facturas con numeración autorizada por la DGI (talonarios/imprenta) o solo tickets internos? ¿Necesitarán facturación electrónica más adelante?
+3. **Impuestos**: ¿todos los precios incluyen IVA 15 %? ¿Hay productos exentos? ¿Aplican retenciones (IR 2 %, IMI 1 %) a clientes grandes?
+4. **Dólares**: ¿aceptan pagos en USD en caja? ¿Con qué tipo de cambio (BCN del día o propio)?
+5. **Listas de precio**: nombres de las 5 listas (Público, Mayorista, Contratista…) y quién puede cambiarlas.
+6. **Crédito**: plazos estándar (15/30 días), límite por cliente, ¿bloquear al cliente con facturas vencidas?
+7. **Inventario negativo**: ¿se permite vender sin existencia (recomendado: no)?
+8. **Lotes/caducidad**: ¿qué productos lo necesitan (químicos, pinturas, agroquímicos)?
+9. **Sucursales y cajas**: cantidad actual y prevista.
+10. **Migración desde Akasia**: ¿se pueden exportar productos, clientes y saldos a Excel/CSV desde el sistema actual?
+11. **Impresoras**: modelo de las impresoras térmicas (80 o 58 mm) y si hay gaveta de dinero.
+12. **Módulos opcionales**: ¿usan apartados, arrendamiento de maquinaria, servicios periódicos o promociones?
+13. **Dominio**: ¿publicar en `negocio360oficial-bit.github.io/FERRETERIA-MONTEMART` o en un dominio propio (como hicieron con INDUSTRIAL505)?

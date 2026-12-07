@@ -1,0 +1,5 @@
+# Configuración mínima para la CLI de Supabase (supabase link / db push / functions deploy).
+project_id = "ferreteria-montemart"
+
+[functions.admin-users]
+verify_jwt = true
