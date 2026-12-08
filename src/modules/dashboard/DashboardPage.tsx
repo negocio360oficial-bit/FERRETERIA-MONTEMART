@@ -6,6 +6,7 @@ import { useActiveCompany } from '@/context/CompanyProvider'
 import { supabase } from '@/lib/supabase'
 import { BrandLogo } from '@/components/BrandLogo'
 import { Button, cx, Modal } from '@/components/ui'
+import { formatDateTime, formatMoney } from '@/lib/money'
 import { CURRENT_PHASE, PANEL, tileEnabled, type Tile } from '@/layout/nav'
 
 /** Caja con título sobre el borde (estilo de panel de escritorio). */
@@ -34,10 +35,13 @@ function TileButton({ t }: { t: Tile }) {
   )
 }
 
-const SALES_LINES = ['(+) En efectivo', '(+) Con tarjeta de crédito', '(+) Con tarjeta de débito', '(+) Con cheque', '(+) Con transferencia', 'A crédito', '(+) Entradas extraordinarias', '(+) Todos los abonos', '(-) Todas las devoluciones', '(-) Salidas extraordinarias']
+// [etiqueta, clave en totals.by_kind o en totals]
+const SALES_LINES: Array<[string, string]> = [['(+) En efectivo', 'k:efectivo'], ['(+) Con tarjeta de crédito', 'k:tarjeta_credito'], ['(+) Con tarjeta de débito', 'k:tarjeta_debito'],
+  ['(+) Con cheque', 'k:cheque'], ['(+) Con transferencia', 'k:transferencia'], ['(+) Entradas extraordinarias', 'entradas'], ['(-) Todas las devoluciones', 'devoluciones'], ['(-) Salidas extraordinarias', 'salidas']]
+type Overview = { sessions: Array<{ id: string; number: number; register_code: string; user_name: string; opened_at: string; department: string | null }>; totals: Record<string, number> & { by_kind: Record<string, number> } }
 
 export default function DashboardPage() {
-  const { companyId, company, branch, can } = useActiveCompany()
+  const { companyId, company, branch, can, money, timezone } = useActiveCompany()
   const nav = useNavigate()
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
@@ -79,6 +83,18 @@ export default function DashboardPage() {
     },
   })
 
+  const overview = useQuery({
+    queryKey: ['open_sessions', companyId, branch?.id],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('open_sessions_overview', { p_company: companyId, p_branch: branch?.id ?? null })
+      if (error) throw error
+      return data as Overview
+    },
+  })
+  const ov = overview.data
+  const lineValue = (k: string) => (k.startsWith('k:') ? ov?.totals.by_kind?.[k.slice(2)] : ov?.totals[k]) ?? 0
+
   type Aviso = { text: string; to?: string; tone: 'warn' | 'info' }
   const avisos: Aviso[] = []
   const a = alerts.data
@@ -106,30 +122,41 @@ export default function DashboardPage() {
                   <tr>{['Clave caja', 'Nombre vendedor', 'Hora apertura', 'Departamento', 'Turno'].map((h) => <th key={h} className="border-r border-slate-300 px-2 py-1.5 font-semibold">{h}</th>)}</tr>
                 </thead>
               </table>
-              <div className="flex h-24 items-center justify-center bg-brand-800 px-3 text-center text-sm text-slate-300 xl:h-28">
-                No hay turnos abiertos. La apertura de caja se habilita con el Punto de venta (Fase 3)
-                {stats.data && ` · ${stats.data.registers} caja(s) registradas en esta sucursal`}.
-              </div>
+              {ov?.sessions.length ? (
+                <table className="w-full min-w-[520px] text-left text-xs"><tbody>
+                  {ov.sessions.map((x) => (
+                    <tr key={x.id} className="border-t border-slate-200 odd:bg-blue-50">
+                      <td className="px-2 py-1.5 font-semibold">{x.register_code}</td><td className="px-2">{x.user_name}</td>
+                      <td className="px-2">{formatDateTime(x.opened_at, timezone)}</td><td className="px-2">{x.department ?? ''}</td><td className="px-2">{x.number}</td>
+                    </tr>
+                  ))}
+                </tbody></table>
+              ) : (
+                <div className="flex h-24 items-center justify-center bg-brand-800 px-3 text-center text-sm text-slate-300 xl:h-28">
+                  {overview.isLoading ? 'Cargando…' : `No hay turnos abiertos${stats.data ? ` · ${stats.data.registers} caja(s) registradas en esta sucursal` : ''}.`}
+                  {can('pos.vender') && <Link to="/pos" className="ml-2 text-white underline">Abrir punto de venta</Link>}
+                </div>
+              )}
             </div>
           </GroupBox>
 
           <div className="grid gap-2 md:grid-cols-2">
             <GroupBox title="Ventas de todos los turnos abiertos:">
               <ul className="text-[13px]">
-                {SALES_LINES.map((l, i) => (
-                  <li key={l} className={cx('flex justify-between px-2 py-0.5', i % 2 === 0 && 'bg-blue-50', l === 'A crédito' && 'text-blue-700')}>
-                    <span>{l}:</span><span className="text-slate-400">—</span>
+                {SALES_LINES.map(([l, k], i) => (
+                  <li key={l} className={cx('flex justify-between px-2 py-0.5', i % 2 === 0 && 'bg-blue-50')}>
+                    <span>{l}:</span><span className="tabular-nums">{formatMoney(lineValue(k), money)}</span>
                   </li>
                 ))}
               </ul>
-              <p className="mt-1 border-t border-slate-300 px-2 pt-1 text-right text-xs text-slate-500">Se calculará desde las ventas registradas (Punto de venta, Fase 3)</p>
+              <p className="mt-1 border-t border-slate-300 px-2 pt-1 text-right text-sm font-semibold">Total vendido: {formatMoney(ov?.totals.sales_total ?? 0, money)}</p>
             </GroupBox>
 
             <div className="flex flex-col gap-2">
               <GroupBox title="Estadística de ventas de turnos abiertos:">
                 <ul className="text-[13px]">
-                  {['Ventas totales', 'Núm. devoluciones', 'Núm. de facturas'].map((l, i) => (
-                    <li key={l} className={cx('flex justify-between px-2 py-1', i % 2 === 0 && 'bg-blue-50')}><span>{l}:</span><span className="text-slate-400">—</span></li>
+                  {([['Ventas totales', ov?.totals.sales_count], ['Núm. devoluciones', ov?.totals.returns_count], ['Núm. de facturas', ov?.totals.invoices_count]] as const).map(([l, v], i) => (
+                    <li key={l} className={cx('flex justify-between px-2 py-1', i % 2 === 0 && 'bg-blue-50')}><span>{l}:</span><b>{v ?? 0}</b></li>
                   ))}
                   {stats.data?.products != null && <li className="flex justify-between px-2 py-1"><span>Productos activos:</span><b className="text-emerald-700">{stats.data.products}</b></li>}
                   {stats.data?.suppliers != null && <li className="flex justify-between bg-blue-50 px-2 py-1"><span>Proveedores activos:</span><b className="text-emerald-700">{stats.data.suppliers}</b></li>}

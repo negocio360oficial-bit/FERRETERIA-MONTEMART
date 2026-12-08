@@ -13,7 +13,7 @@ async function loadHeader(companyId: string, branchId: string): Promise<Header> 
     supabase.from('company_settings').select('ticket_header,ticket_footer,ticket_width_mm,fiscal_notes,timezone').eq('company_id', companyId).single(),
   ])
   for (const r of [c, b, s]) if (r.error) throw r.error
-  return { company: c.data, branch: b.data, settings: s.data }
+  return { company: c.data ?? {}, branch: b.data ?? {}, settings: s.data ?? {} }
 }
 
 function frame(h: Header, title: string, body: string) {

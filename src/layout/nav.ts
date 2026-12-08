@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 
 /** Fase del plan que ya está en producción. Los botones de fases posteriores se muestran deshabilitados. */
-export const CURRENT_PHASE = 2
+export const CURRENT_PHASE = 3
 
 export type Tile = {
   label: string
@@ -47,21 +47,21 @@ export const PANEL: PanelTab[] = [
       { label: 'Importar / exportar', icon: FileSpreadsheet, color: 'text-green-600', to: '/productos/importar', perms: ['productos.importar'], phase: 2 },
       { label: 'Proveedores', icon: Users, color: 'text-blue-600', to: '/proveedores', perms: ['proveedores.ver'], phase: 2 },
       { label: 'Órdenes de compra', icon: ShoppingBag, color: 'text-orange-500', perms: ['compras.ver'], phase: 4 },
-      { label: 'Promoción de productos', icon: Percent, color: 'text-red-600', perms: ['precios.modificar'], phase: 3 },
+      { label: 'Promoción de productos', icon: Percent, color: 'text-red-600', perms: ['precios.modificar'], phase: 4 },
       { label: 'Etiquetas de código de barras', icon: Printer, color: 'text-slate-600', perms: ['productos.ver'], phase: 5 },
     ],
   },
   {
     key: 'ventas', label: 'Ventas', tiles: [
-      { label: 'Punto de venta', icon: ShoppingCart, color: 'text-emerald-600', perms: ['pos.vender'], phase: 3 },
-      { label: 'Catálogo de ventas', icon: Receipt, color: 'text-blue-600', perms: ['ventas.ver'], phase: 3 },
-      { label: 'Tickets de apartados', icon: ShoppingBag, color: 'text-green-600', perms: ['pos.suspender'], phase: 3 },
-      { label: 'Cotizaciones guardadas', icon: FileText, color: 'text-orange-600', perms: ['pos.cotizar'], phase: 3 },
-      { label: 'Cortes de caja', icon: Calculator, color: 'text-blue-700', perms: ['caja.cerrar'], phase: 3 },
-      { label: 'Entradas y salidas de efectivo', icon: Coins, color: 'text-indigo-600', perms: ['caja.movimientos'], phase: 3 },
-      { label: 'Devoluciones', icon: RotateCcw, color: 'text-rose-600', perms: ['devoluciones.crear'], phase: 3 },
-      { label: 'Reimpresión de tickets', icon: Printer, color: 'text-sky-600', perms: ['ventas.reimprimir'], phase: 3 },
-      { label: 'Clientes', icon: Users, color: 'text-orange-500', perms: ['clientes.ver'], phase: 4 },
+      { label: 'Punto de venta', icon: ShoppingCart, color: 'text-emerald-600', to: '/pos', perms: ['pos.vender'], phase: 3 },
+      { label: 'Catálogo de ventas', icon: Receipt, color: 'text-blue-600', to: '/ventas', perms: ['ventas.ver'], phase: 3 },
+      { label: 'Tickets de apartados', icon: ShoppingBag, color: 'text-green-600', perms: ['pos.suspender'], phase: 4 },
+      { label: 'Cotizaciones guardadas', icon: FileText, color: 'text-orange-600', to: '/cotizaciones', perms: ['pos.cotizar'], phase: 3 },
+      { label: 'Cortes de caja', icon: Calculator, color: 'text-blue-700', to: '/caja/corte', perms: ['caja.cerrar'], phase: 3 },
+      { label: 'Entradas y salidas de efectivo', icon: Coins, color: 'text-indigo-600', to: '/caja/movimientos', perms: ['caja.movimientos'], phase: 3 },
+      { label: 'Devoluciones', icon: RotateCcw, color: 'text-rose-600', to: '/ventas?devolver=1', perms: ['devoluciones.crear'], phase: 3 },
+      { label: 'Reimpresión de tickets', icon: Printer, color: 'text-sky-600', to: '/ventas', perms: ['ventas.reimprimir'], phase: 3 },
+      { label: 'Clientes', icon: Users, color: 'text-orange-500', to: '/clientes', perms: ['clientes.ver'], phase: 3 },
       { label: 'Clientes con crédito', icon: HandCoins, color: 'text-emerald-700', perms: ['cxc.ver'], phase: 4 },
       { label: 'Catálogo de abonos', icon: Wallet, color: 'text-amber-600', perms: ['cxc.ver', 'cxc.abonar'], phase: 4 },
       { label: 'Productos vendidos', icon: BarChart3, color: 'text-amber-700', perms: ['reportes.ventas'], phase: 5 },

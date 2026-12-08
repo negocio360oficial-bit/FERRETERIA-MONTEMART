@@ -33,6 +33,12 @@ const DocumentosPage = lazy(() => import('@/modules/inventario/DocumentosPage'))
 const DocumentoNuevoPage = lazy(() => import('@/modules/inventario/DocumentoNuevoPage'))
 const KardexPage = lazy(() => import('@/modules/inventario/KardexPage'))
 const LotesPage = lazy(() => import('@/modules/inventario/LotesPage'))
+const PosPage = lazy(() => import('@/modules/pos/PosPage'))
+const CortePage = lazy(() => import('@/modules/caja/CortePage'))
+const MovimientosPage = lazy(() => import('@/modules/caja/MovimientosPage'))
+const VentasPage = lazy(() => import('@/modules/ventas/VentasPage'))
+const CotizacionesPage = lazy(() => import('@/modules/ventas/CotizacionesPage'))
+const ClientesPage = lazy(() => import('@/modules/clientes/ClientesPage'))
 const InventarioFisicoPage = lazy(() => import('@/modules/inventario/InventarioFisicoPage'))
 
 const guard = (perms: string[], el: ReactNode) => <RequirePerm perms={perms}>{el}</RequirePerm>
@@ -69,6 +75,12 @@ function Private() {
           <Route path="/inventario/fisico" element={guard(['inventario.fisico', 'inventario.ver'], <InventarioFisicoPage />)} />
           <Route path="/inventario/fisico/:id" element={guard(['inventario.fisico', 'inventario.ver'], <InventarioFisicoPage />)} />
           <Route path="/lotes" element={guard(['inventario.ver', 'productos.ver'], <LotesPage />)} />
+          <Route path="/pos" element={guard(['pos.vender'], <PosPage />)} />
+          <Route path="/caja/corte" element={guard(['caja.cerrar', 'caja.cerrar_ajena', 'reportes.ventas'], <CortePage />)} />
+          <Route path="/caja/movimientos" element={guard(['caja.movimientos'], <MovimientosPage />)} />
+          <Route path="/ventas" element={guard(['ventas.ver', 'ventas.ver_todas'], <VentasPage />)} />
+          <Route path="/cotizaciones" element={guard(['pos.cotizar'], <CotizacionesPage />)} />
+          <Route path="/clientes" element={guard(['clientes.ver'], <ClientesPage />)} />
           <Route path="/restablecer" element={<ResetPasswordPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
