@@ -13,15 +13,15 @@ finanzas, reportes y auditoría. Funciona en computadora, tablet y celular.
 |---|---|---|
 | 1 | Autenticación, empresa, sucursales, departamentos, cajas, usuarios, roles y permisos, RLS, bitácora, numeración | ✅ |
 | 2 | Productos, inventarios, lotes, inventario físico, proveedores, importación CSV y panel de administración | ✅ |
-| 3 | Punto de venta y caja | ⏳ |
-| 4 | Clientes, crédito, compras y finanzas | ⏳ |
+| 3 | Punto de venta, turnos y cortes de caja, cobro mixto, tickets 58/80 mm, ventas, anulaciones, devoluciones, cotizaciones, ventas en espera, clientes e imágenes de productos | ✅ |
+| 4 | Crédito a clientes, cuentas por cobrar, compras, cuentas por pagar y finanzas | ⏳ |
 | 5 | Reportes, dashboard, facturación | ⏳ |
 | 6 | Pruebas finales y producción | ⏳ |
 
 ## Puesta en marcha
 
 **Sitio:** <https://negocio360oficial-bit.github.io/FERRETERIA-MONTEMART/>
-**Supabase:** proyecto `FERRETERIA MONTEMART` (ref `tygpjsdbferfkohjsyji`). Las migraciones de las Fases 1 y 2 y la Edge Function `admin-users` ya están aplicadas.
+**Supabase:** proyecto `FERRETERIA MONTEMART` (ref `tygpjsdbferfkohjsyji`). Las migraciones de las Fases 1, 2 y 3 y la Edge Function `admin-users` ya están aplicadas.
 
 ### Primer usuario (una sola vez)
 

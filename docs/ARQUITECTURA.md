@@ -111,7 +111,21 @@ erDiagram
 * RPC: `save_product`, `set_product_status`, `search_products`, `import_products`, `post_inventory_document`, `void_inventory_document` (movimientos inversos), `create_inventory_session`, `save_inventory_counts`, `apply_inventory_session` (requiere `inventario.autorizar_ajustes`), `cancel_inventory_session`, `stock_report`, `inventory_alerts`.
 * Pruebas: `supabase/tests/02_productos_inventario.sql` (costo promedio, existencias insuficientes, FEFO, traslados con lote, anulación, inmutabilidad, negativos, inventario físico, importación, permisos por rol y sucursal, aislamiento entre empresas, consistencia existencia = suma del kárdex).
 
-### 4.3 Fases siguientes (diseño)
+### 4.3 Fase 3 (implementado · `supabase/migrations/20261209000001_pos_caja.sql`)
+
+* **Tablas:**
+  * `payment_methods` (EFE, TC, TD, TRF, CHQ sembrados por empresa) y `customers` (cliente por defecto «PÚBLICO EN GENERAL»; cambiar el crédito exige `clientes.limite_credito`).
+  * `cash_sessions` (un turno abierto por caja y por usuario; número correlativo por empresa; al cerrar guarda el resumen, el efectivo esperado, el contado y la diferencia) y `cash_movements` (entrada / salida / devolución; inmutable).
+  * `sales` + `sale_items` + `sale_payments` (inmutables; solo se permite el cambio a `anulada`), `sale_returns` + `sale_return_items`, `quotations` y `suspended_sales`.
+* **Cálculo:** `app.price_lines` es la única fuente de precios, descuentos, IVA (incluido o agregado) y costo. El navegador solo muestra una vista previa.
+* **RPC de caja y ventas:**
+  * `open_cash_session`, `add_cash_movement`, `cash_session_summary`, `close_cash_session`, `open_sessions_overview` (panel);
+  * `create_sale` (idempotente con `client_request_id`; descuenta kits por componente y lotes por FEFO), `void_sale` (solo con el turno abierto y sin devoluciones; regresa al lote original), `create_sale_return` (reembolso en efectivo del turno, sin superar el efectivo disponible);
+  * `save_quotation`, `cancel_quotation`, `pos_products`, `preview_sale`.
+* **Imágenes:** bucket público `product-images` con ruta `<empresa>/<producto>-<marca>.webp`; solo `productos.editar` puede escribir. El navegador reduce la foto a 800 px y la guarda en WebP antes de subirla. `set_product_image` valida la ruta.
+* **Pruebas:** `supabase/tests/03_pos_caja.sql`.
+
+### 4.4 Fases siguientes (diseño)
 
 **Catálogo** — `product_categories` (árbol, `parent_id`), `product_brands`, `product_units` (código, nombre, decimales permitidos), `tax_rates` (nombre, tasa, tipo: IVA/exento/retención), `products` (código interno único por empresa, nombre, descripción, categoría, marca, unidad, impuesto, `cost` actual, stock mín/máx por defecto, `is_kit`, `tracks_lots`, `allow_generic_price`, estado, imagen en Storage), `product_barcodes` (varios códigos por producto, `UNIQUE(company_id, barcode)`), `price_lists` (hasta 5 por empresa: Público, Mayorista, Especial…), `product_prices` (producto × lista → precio, `UNIQUE`), `product_price_history` (llenada por trigger), `product_kit_items` (kit → componente × cantidad), `product_suppliers`.
 
@@ -202,8 +216,8 @@ erDiagram
 | Fase | Contenido | Criterio de terminado |
 |---|---|---|
 | **1 · Fundamentos** ✅ | Proyecto, Supabase, Auth, empresa, sucursales, departamentos, cajas, usuarios, roles, permisos, RLS, bitácora, numeración, diseño responsive, CI/CD | 45 verificaciones de seguridad SQL + pruebas unitarias + build en CI |
-| **2 · Productos e inventario** | Catálogo completo, 5 listas de precio, códigos de barras, unidades, impuestos, kits, lotes/FEFO, bodegas, existencias, entradas/salidas/ajustes, traslados, inventario físico, kardex, importar/exportar CSV/Excel, proveedores | Pruebas: movimiento nunca sin kardex, no negativos, concurrencia |
-| **3 · POS y caja** | Turnos, POS con escáner y atajos, carrito, cobro mixto, crédito, espera, cotizaciones, tickets 80/58 mm, catálogo de ventas, devoluciones, anulaciones, cortes | Pruebas 1, 2, 5, 6, 7, 13 de la lista obligatoria |
+| **2 · Productos e inventario** ✅ | Catálogo completo, 5 listas de precio, códigos de barras, unidades, impuestos, kits, lotes/FEFO, bodegas, existencias, entradas/salidas/ajustes, traslados, inventario físico, kardex, importar/exportar CSV/Excel, proveedores | Pruebas: movimiento nunca sin kardex, no negativos, concurrencia |
+| **3 · POS y caja** ✅ | Turnos, POS con escáner y atajos, carrito, cobro mixto, crédito, espera, cotizaciones, tickets 80/58 mm, catálogo de ventas, devoluciones, anulaciones, cortes | Pruebas 1, 2, 5, 6, 7, 13 de la lista obligatoria |
 | **4 · Clientes y finanzas** | Clientes, crédito y límites, CxC, abonos, estados de cuenta, morosos, compras/recepciones, CxP, gastos, ingresos, flujo de efectivo | Pruebas 3, 4 |
 | **5 · Administración y reportes** | Dashboard con gráficos, centro de reportes, exportación Excel/CSV/PDF, documentos emitidos, utilidad bruta/neta | Prueba 14 |
 | **6 · Pruebas y producción** | Pruebas E2E (Playwright), concurrencia, responsive, impresión, revisión de seguridad (advisors de Supabase), respaldo y restauración verificada, migración de datos desde Akasia | Lista completa de 15 pruebas |
