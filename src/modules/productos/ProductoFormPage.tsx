@@ -8,6 +8,7 @@ import { assertRpcOk, friendlyError } from '@/lib/errors'
 import { formatDateTime, formatMoney } from '@/lib/money'
 import { Badge, Button, Card, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, Toggle, useToast } from '@/components/ui'
 import { ProductPicker } from '@/modules/inventario/ProductPicker'
+import { ProductImageCard } from '@/modules/productos/ProductImageCard'
 import { useBrands, useCategories, usePriceLists, useSuppliers, useTaxRates, useUnits } from '@/modules/inventario/api'
 
 type KitItem = { component_id: string; code: string; name: string; quantity: string }
@@ -211,6 +212,9 @@ export default function ProductoFormPage() {
             {!isNew && <p className="text-xs text-slate-500">Las existencias se modifican solo con entradas, salidas, ajustes o traslados.</p>}
           </div>
         </Card>
+
+        <ProductImageCard companyId={companyId} productId={id ?? null} path={(loaded.data?.p?.image_url as string | null) ?? null}
+          canEdit={can('productos.editar')} onChange={() => { void loaded.refetch(); void qc.invalidateQueries({ queryKey: ['products', companyId] }) }} />
 
         <Card title="Precios de venta" className="lg:col-span-2">
           {!canPrice && <p className="mb-2 text-xs text-amber-700">No tiene permiso para modificar precios.</p>}
