@@ -37,7 +37,9 @@ function TileButton({ t }: { t: Tile }) {
 
 // [etiqueta, clave en totals.by_kind o en totals]
 const SALES_LINES: Array<[string, string]> = [['(+) En efectivo', 'k:efectivo'], ['(+) Con tarjeta de crédito', 'k:tarjeta_credito'], ['(+) Con tarjeta de débito', 'k:tarjeta_debito'],
-  ['(+) Con cheque', 'k:cheque'], ['(+) Con transferencia', 'k:transferencia'], ['(+) A crédito', 'k:credito'], ['(+) Abonos de clientes', 'abonos'], ['(+) Entradas extraordinarias', 'entradas'], ['(-) Todas las devoluciones', 'devoluciones'], ['(-) Salidas extraordinarias', 'salidas']]
+  ['(+) Con cheque', 'k:cheque'], ['(+) Con transferencia', 'k:transferencia'], ['(+) A crédito', 'k:credito'], ['(+) Abonos de clientes', 'abonos'], ['(+) Pagos de apartados', 'apartados'],
+  ['(+) Ingresos generales (caja)', 'ingresos_caja'], ['(+) Entradas extraordinarias', 'entradas'], ['(-) Todas las devoluciones', 'devoluciones'], ['(-) Salidas extraordinarias', 'salidas'],
+  ['(-) Gastos pagados de caja', 'gastos_caja'], ['(-) Pagos a proveedores', 'pagos_proveedores']]
 type Overview = { sessions: Array<{ id: string; number: number; register_code: string; user_name: string; opened_at: string; department: string | null }>; totals: Record<string, number> & { by_kind: Record<string, number> } }
 
 export default function DashboardPage() {

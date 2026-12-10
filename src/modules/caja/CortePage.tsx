@@ -84,10 +84,14 @@ export default function CortePage() {
                 {row('Salidas', -summary.data.salidas)}
                 {row('Devoluciones', -summary.data.devoluciones)}
                 {Number(summary.data.abonos_cash ?? 0) > 0 && row('Abonos de clientes (efectivo)', summary.data.abonos_cash)}
+                {Number(summary.data.apartados_cash ?? 0) > 0 && row('Apartados (efectivo)', summary.data.apartados_cash)}
+                {Number(summary.data.ingresos_caja ?? 0) > 0 && row('Ingresos generales', summary.data.ingresos_caja)}
+                {Number(summary.data.gastos_caja ?? 0) > 0 && row('Gastos pagados de caja', -(summary.data.gastos_caja ?? 0))}
+                {Number(summary.data.pagos_proveedores ?? 0) > 0 && row('Pagos a proveedores', -(summary.data.pagos_proveedores ?? 0))}
                 {row('Efectivo esperado', summary.data.expected_cash, true)}
                 <p className="mt-3 font-semibold">Por forma de pago</p>
                 {summary.data.methods.map((m) => <div key={m.method_id}>{row(m.name, m.amount)}</div>)}
-                <p className="mt-3 text-xs text-slate-500">{summary.data.sales_count} ventas · {formatMoney(summary.data.sales_total, money)} · {summary.data.voided_count} anuladas · {summary.data.returns_count} devoluciones{Number(summary.data.abonos_count ?? 0) > 0 && ` · ${summary.data.abonos_count} abonos (${formatMoney(summary.data.abonos_total ?? 0, money)})`}</p>
+                <p className="mt-3 text-xs text-slate-500">{summary.data.sales_count} ventas · {formatMoney(summary.data.sales_total, money)} · {summary.data.voided_count} anuladas · {summary.data.returns_count} devoluciones{Number(summary.data.abonos_count ?? 0) > 0 && ` · ${summary.data.abonos_count} abonos (${formatMoney(summary.data.abonos_total ?? 0, money)})`}{Number(summary.data.apartados_count ?? 0) > 0 && ` · ${summary.data.apartados_count} pagos de apartados (${formatMoney(summary.data.apartados_total ?? 0, money)})`}</p>
                 {current.status === 'cerrado' && <>{row('Contado', current.counted_cash)}{row('Diferencia', current.difference, true)}</>}
                 {canClose && (
                   <div className="mt-4 flex flex-col gap-2 border-t border-slate-200 pt-3">

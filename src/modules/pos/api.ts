@@ -20,6 +20,8 @@ export type SessionSummary = {
   sales_count: number; sales_total: number; invoices_count: number; discounts: number; taxes: number; cost_total: number
   voided_count: number; returns_count: number; returns_total: number
   abonos_count?: number; abonos_total?: number; abonos_cash?: number
+  pagos_proveedores?: number; apartados_count?: number; apartados_total?: number; apartados_cash?: number
+  gastos_caja?: number; ingresos_caja?: number
 }
 export type PosProduct = {
   id: string; code: string; name: string; unit_code: string; allow_decimals: boolean; price: number | null; list1_price: number | null
@@ -41,6 +43,8 @@ export type CartLine = {
   stock: number | null
   image_url: string | null
   generic?: { description: string; price: number }
+  /** Nombre de la promoción vigente aplicada al precio de lista (solo vista previa). */
+  promo?: string | null
 }
 export type Cart = { lines: CartLine[]; customer: Customer | null; list_position: number; quotation_id?: string | null; suspended_id?: string | null }
 
@@ -77,7 +81,8 @@ export const usePaymentMethods = (companyId: string) => useQuery({
   queryFn: async () => {
     const { data, error } = await supabase.from('payment_methods').select('*').eq('company_id', companyId).order('position')
     if (error) throw error
-    return data as PaymentMethod[]
+    // «Anticipo de apartado» es interna: solo la usa el servidor al liquidar apartados.
+    return (data as PaymentMethod[]).filter((m) => m.kind !== 'anticipo')
   },
 })
 
@@ -130,7 +135,7 @@ export async function rpc<T = Record<string, unknown>>(fn: string, args: Record<
 
 export const KIND_LABEL: Record<string, string> = {
   efectivo: 'Efectivo', tarjeta_credito: 'Tarjeta de crédito', tarjeta_debito: 'Tarjeta de débito', transferencia: 'Transferencia',
-  cheque: 'Cheque', credito: 'Crédito', otro: 'Otro',
+  cheque: 'Cheque', credito: 'Crédito', otro: 'Otro', anticipo: 'Anticipo de apartado',
 }
 
 export type CustomerCredit = {
@@ -145,3 +150,30 @@ export const useCustomerCredit = (customerId: string | null | undefined, enabled
     return data as CustomerCredit
   },
 })
+
+/* ------------------------------ Promociones ------------------------------ */
+export type ActivePromo = { product_id: string; min_qty: number; promo_price: number; name: string; ends_on: string }
+
+export const useActivePromotions = (companyId: string, productIds: string[], list: number) => useQuery({
+  queryKey: ['active_promotions', companyId, list, productIds.join(',')],
+  enabled: productIds.length > 0,
+  staleTime: 60_000,
+  queryFn: async () => {
+    const { data, error } = await supabase.rpc('active_promotions', { p_company: companyId, p_products: productIds, p_list_position: list })
+    if (error) throw error
+    return (data ?? []) as ActivePromo[]
+  },
+})
+
+/** Aplica al precio de lista la mejor promoción vigente para la cantidad (misma regla que el servidor). */
+export function applyPromos(lines: CartLine[], promos: ActivePromo[] | undefined): CartLine[] {
+  if (!promos?.length) return lines
+  return lines.map((l) => {
+    if (l.generic || !l.product_id) return l
+    let best: ActivePromo | null = null
+    for (const p of promos) {
+      if (p.product_id === l.product_id && Number(p.min_qty) <= l.quantity && (!best || Number(p.promo_price) < Number(best.promo_price))) best = p
+    }
+    return best && Number(best.promo_price) < l.list_price ? { ...l, list_price: Number(best.promo_price), promo: best.name } : l
+  })
+}

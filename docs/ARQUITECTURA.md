@@ -63,11 +63,11 @@ Hosting del frontend: GitHub Pages desde la raíz de `main` (sitio compilado com
 | 2 | Punto de venta | Venta, carrito, cobro mixto, espera, cotización, checador de precios, reimpresión | 3 | Checador de precios hecho |
 | 3 | Productos | Catálogo, categorías, marcas, unidades, impuestos, precios (5 listas), códigos de barras, kits, lotes, importar/exportar, historial de precios | 2 | **Hecho** |
 | 4 | Inventarios | Existencias por sucursal/bodega, entradas, salidas, ajustes, traslados, inventario físico, kardex, bajo stock, por vencer | 2 | **Hecho** |
-| 5 | Compras y proveedores | Proveedores, órdenes, compras, recepción parcial, cuentas por pagar, pagos | 2 (proveedores) / 4 | Proveedores hecho |
+| 5 | Compras y proveedores | Proveedores, órdenes, compras, recepción parcial, cuentas por pagar, pagos | 2 (proveedores) / 4 | **Hecho** |
 | 6 | Ventas | Catálogo de ventas, detalle, devoluciones, anulaciones, cortes de caja | 3 | Pendiente |
 | 7 | Clientes | Catálogo, crédito, estado de cuenta, abonos, morosos | 4 | **Hecho** |
 | 8 | Facturación | Series y numeración, documentos emitidos, notas de crédito | 1 (series) / 5 | Series hecho |
-| 9 | Finanzas | Gastos, ingresos, flujo de efectivo, utilidad bruta/neta | 4 | Pendiente |
+| 9 | Finanzas | Gastos, ingresos, flujo de efectivo, utilidad bruta/neta | 4 | Gastos, ingresos y flujo hechos (utilidad: fase 5) |
 | 10 | Empresa y sucursales | Empresa, sucursales, departamentos, cajas | 1 | **Hecho** |
 | 11 | Usuarios y permisos | Usuarios, roles, matriz de permisos, acceso por sucursal | 1 | **Hecho** |
 | 12 | Reportes | Centro de reportes con filtros y exportación Excel/CSV/PDF | 5 | Pendiente |
@@ -134,7 +134,33 @@ erDiagram
 * **Consultas**: `customer_credit` (límite, saldo, disponible, vencido) y `receivables_overview` (cartera con antigüedad 1–30/31–60/61–90/+90).
 * Pantallas: Clientes con crédito (`/cxc`), estado de cuenta (`/cxc/:id`), catálogo de abonos (`/cxc/abonos`), cobro a crédito en el POS y aviso de crédito vencido en el panel.
 
-### 4.5 Fases siguientes (diseño)
+### 4.5 Fase 4 · módulos 2–5 (implementados)
+
+**Compras y cuentas por pagar** (`20261212000001_compras.sql`, prueba `06_compras.sql`)
+* `purchase_orders` + items: la orden no mueve inventario; guarda `received_qty` por renglón y pasa a parcial/recibida.
+* `create_purchase` (`compras.recibir`): entradas `compra` con `app.apply_movement`, lotes obligatorios para productos con lote, costo promedio y avance de la orden. Siempre crea `accounts_payable`; la compra de contado se paga en el acto con `app.pay_supplier`. Factura del proveedor única por proveedor.
+* `register_supplier_payment` (`cxp.abonar`): FIFO por vencimiento o a una factura. Si sale de caja (solo efectivo) exige turno abierto y efectivo suficiente; resta en el corte (`pagos_proveedores`).
+* `void_purchase` (`compras.anular`) solo sin pagos (salvo su propio pago de contado, con el turno abierto); revierte inventario con `anulacion`. `void_supplier_payment` (permiso nuevo `cxp.anular`) restituye saldos.
+* Numeración nueva por sucursal: `pago_proveedor` (PP), `gasto` (G), `ingreso` (I), `apartado` (AP).
+
+**Apartados** (`20261213000001_apartados.sql`, prueba `07_apartados.sql`)
+* `layaways` + items + `layaway_payments`. `create_layaway` (`apartados.crear`): cliente identificado, turno abierto, anticipo > 0, sin genéricos, plazo 1–180 días; la mercancía sale con movimiento `apartado`.
+* `pay_layaway`: abonos al turno de quien cobra. Al completar se liquida: se crea la venta pagada con la forma interna `ANT` (tipo `anticipo`, que no vuelve a contar efectivo) y el kárdex pasa de `apartado` a `venta`.
+* `cancel_layaway` (`apartados.cancelar`): la mercancía vuelve (`apartado_cancelado`); reembolso total o parcial en efectivo del turno de quien cancela.
+* La forma `ANT` es del sistema: no se crea ni edita a mano, `create_sale`/abonos/pagos la rechazan y la venta que liquidó un apartado no se anula (se devuelve).
+
+**Finanzas** (`20261214000001_finanzas.sql`, prueba `08_finanzas.sql`)
+* `finance_categories` (sembradas por empresa) y `finance_entries` (tipo gasto/ingreso, categoría, forma de pago, opcional de caja). RPC `register_finance_entry`, `void_finance_entry` (`finanzas.anular`), `save_finance_category`.
+* Gastos de caja no pueden superar el efectivo esperado; se reflejan en el corte (`gastos_caja`, `ingresos_caja`) y en turnos abiertos.
+* `cash_flow(empresa, desde, hasta, sucursal)`: entradas (ventas de contado netas de cambio, abonos, apartados, ingresos) y salidas (pagos a proveedores, gastos, devoluciones) por concepto, forma de pago, día y categoría de gasto.
+
+**Promociones** (`20261215000001_promociones.sql`, prueba `09_promociones.sql`)
+* `promotions`: producto, lista (o todas), cantidad mínima, precio, vigencia y estado; solo por `save_promotion` (`precios.modificar`), con bitácora del valor anterior; no se borran.
+* `app.price_lines` toma el menor entre precio de lista y la mejor promoción vigente: ventas, cotizaciones, apartados y vista previa la aplican en el servidor. El POS la muestra con `active_promotions`.
+
+Pantallas: `/compras`, `/compras/nueva`, `/compras/ordenes`, `/cxp`, `/cxp/:id`, `/apartados` (y botón «Apartado» en el POS), `/gastos`, `/ingresos`, `/flujo`, `/promociones`. El corte de caja y el panel muestran apartados, gastos, ingresos y pagos a proveedores de caja.
+
+### 4.6 Fases siguientes (diseño)
 
 **Catálogo** — `product_categories` (árbol, `parent_id`), `product_brands`, `product_units` (código, nombre, decimales permitidos), `tax_rates` (nombre, tasa, tipo: IVA/exento/retención), `products` (código interno único por empresa, nombre, descripción, categoría, marca, unidad, impuesto, `cost` actual, stock mín/máx por defecto, `is_kit`, `tracks_lots`, `allow_generic_price`, estado, imagen en Storage), `product_barcodes` (varios códigos por producto, `UNIQUE(company_id, barcode)`), `price_lists` (hasta 5 por empresa: Público, Mayorista, Especial…), `product_prices` (producto × lista → precio, `UNIQUE`), `product_price_history` (llenada por trigger), `product_kit_items` (kit → componente × cantidad), `product_suppliers`.
 

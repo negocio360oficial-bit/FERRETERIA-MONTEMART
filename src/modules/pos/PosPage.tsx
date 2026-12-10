@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowDownCircle, ArrowUpCircle, Ban, Calculator, FileText, ImageOff, Lock, PauseCircle, Percent, Printer, Receipt,
-  RotateCcw, ScanBarcode, Search, ShoppingCart, Tag, Trash2, UserSearch, X,
+  RotateCcw, ScanBarcode, Search, ShoppingBag, ShoppingCart, Tag, Trash2, UserSearch, X,
 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useActiveCompany } from '@/context/CompanyProvider'
@@ -14,14 +14,15 @@ import { productImageUrl } from '@/lib/images'
 import { Button, cx, ErrorBox, Field, Input, Modal, Spinner, useConfirm, useToast } from '@/components/ui'
 import { formatQty, usePriceLists } from '@/modules/inventario/api'
 import {
-  cartTotals, emptyCart, lineTotal, posProducts, rpc, toServerLines, useDefaultCustomer, useMySession,
+  applyPromos, cartTotals, emptyCart, lineTotal, posProducts, rpc, toServerLines, useActivePromotions, useDefaultCustomer, useMySession,
   type Cart, type CartLine, type Customer, type PosProduct,
 } from './api'
 import { OpenSessionPanel } from './OpenSessionPanel'
 import { PaymentModal } from './PaymentModal'
 import { CustomerModal } from './CustomerModal'
 import { CashMovementModal } from './CashMovementModal'
-import { printQuotation, printSale } from './ticket'
+import { printLayaway, printQuotation, printSale } from './ticket'
+import { ApartadoModal } from '@/modules/apartados/ApartadoModal'
 
 type Prompt = { title: string; label: string; value: string; onOk: (v: string) => string | null | void; decimals?: boolean }
 type LastSale = { id: string; number: string; total: number; paid: number; change: number }
@@ -78,6 +79,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
   const [searchErr, setSearchErr] = useState<string | null>(null)
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   const [paying, setPaying] = useState(false)
+  const [layaway, setLayaway] = useState(false)
   const [custOpen, setCustOpen] = useState(false)
   const [cashMov, setCashMov] = useState<'entrada' | 'salida' | null>(null)
   const [waitOpen, setWaitOpen] = useState(false)
@@ -89,9 +91,13 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
   const searchRef = useRef<HTMLInputElement>(null)
 
   const customer = cart.customer ?? defaultCustomer.data ?? null
-  const totals = useMemo(() => cartTotals(cart.lines, includeTax), [cart.lines, includeTax])
-  const current = cart.lines[sel] ?? null
-  const modalOpen = !!prompt || paying || custOpen || !!cashMov || waitOpen || checker
+  const promoIds = useMemo(() => [...new Set(cart.lines.flatMap((l) => (l.product_id ? [l.product_id] : [])))].sort(), [cart.lines])
+  const promos = useActivePromotions(companyId, promoIds, cart.list_position)
+  // Líneas con promociones aplicadas (vista previa; el servidor vuelve a calcular el precio).
+  const priced = useMemo(() => applyPromos(cart.lines, promos.data), [cart.lines, promos.data])
+  const totals = useMemo(() => cartTotals(priced, includeTax), [priced, includeTax])
+  const current = priced[sel] ?? null
+  const modalOpen = !!prompt || paying || layaway || custOpen || !!cashMov || waitOpen || checker
   const focusSearch = useCallback(() => setTimeout(() => searchRef.current?.focus(), 0), [])
 
   // Búsqueda con espera corta; el lector de códigos manda Enter y se resuelve en onSearchEnter.
@@ -239,6 +245,24 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
     setPaying(true)
   }, [cart.lines.length, docType, customer, toast])
 
+  const startLayaway = useCallback(() => {
+    if (!cart.lines.length) { toast.warning('Agregue los productos que el cliente quiere apartar'); return }
+    if (cart.lines.some((l) => l.generic)) { toast.error('Los artículos genéricos no se pueden apartar'); return }
+    if (!customer || customer.is_default) { toast.error('Seleccione el cliente del apartado (F6)'); setCustOpen(true); return }
+    setLayaway(true)
+  }, [cart.lines, customer, toast])
+
+  async function onLayaway(r: { id: string; number: string; sale_id: string | null }) {
+    setLayaway(false)
+    if (cart.suspended_id) await supabase.from('suspended_sales').delete().eq('id', cart.suspended_id)
+    setCart(emptyCart()); setSel(0); setDocType('ticket')
+    toast.success(r.sale_id ? `Apartado ${r.number} pagado completo y entregado` : `Apartado ${r.number} registrado`)
+    void qc.invalidateQueries({ queryKey: ['open_sessions'] })
+    void qc.invalidateQueries({ queryKey: ['layaways'] })
+    printLayaway(r.id, money).catch((e) => toast.error(`No se pudo imprimir: ${friendlyError(e)}`))
+    focusSearch()
+  }
+
   async function onPaid(r: { id: string; number: string; total: number; change: number }, paid: number) {
     setPaying(false)
     setLast({ id: r.id, number: r.number, total: r.total, paid, change: r.change })
@@ -352,6 +376,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
         <span className="font-semibold">TURNO: {sessionNumber}</span>
         <div className="ml-auto flex flex-wrap gap-1">
           {can('pos.cotizar') && <TopBtn icon={FileText} label="Cotización" onClick={() => void saveQuotation()} disabled={busy} />}
+          {can('apartados.crear') && <TopBtn icon={ShoppingBag} label="Apartado" onClick={startLayaway} disabled={busy} />}
           {(can('pos.suspender') || can('pos.vender')) && <TopBtn icon={PauseCircle} label={cart.lines.length ? 'Poner en espera' : 'Vent. espera'} onClick={() => void suspend()} disabled={busy} />}
           {can('devoluciones.crear') && <TopBtn icon={RotateCcw} label="Devolución" onClick={() => nav('/ventas?devolver=1')} />}
           {can('ventas.ver') && <TopBtn icon={Receipt} label="Ventas" onClick={() => nav('/ventas')} />}
@@ -437,7 +462,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
                 </tr>
               </thead>
               <tbody>
-                {cart.lines.map((l, i) => {
+                {priced.map((l, i) => {
                   const t = lineTotal(l)
                   const low = l.stock != null && l.quantity > l.stock
                   return (
@@ -446,7 +471,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
                       <td className="px-2 py-1.5 font-mono text-xs">{l.code}</td>
                       <td className="px-2 text-right font-semibold">{formatQty(l.quantity, l.allow_decimals)}</td>
                       <td className="px-2 text-xs">{l.unit_code}</td>
-                      <td className="px-2">{l.name}{low && <span className="ml-2 rounded bg-red-100 px-1 text-xs text-red-700">Exist. {formatQty(l.stock, l.allow_decimals)}</span>}</td>
+                      <td className="px-2">{l.name}{l.promo && l.unit_price == null && <span className="ml-2 rounded bg-red-600 px-1 text-xs font-bold text-white" title={l.promo}>PROMO</span>}{low && <span className="ml-2 rounded bg-red-100 px-1 text-xs text-red-700">Exist. {formatQty(l.stock, l.allow_decimals)}</span>}</td>
                       <td className="px-2 text-center text-xs">{l.unit_price != null ? <Tag className="inline size-3.5 text-amber-600" aria-label="Precio cambiado" /> : cart.list_position}</td>
                       <td className="px-2 text-right">{formatMoney(t.price, money)}</td>
                       <td className="px-2 text-right text-rose-700">{l.discount_pct ? `${l.discount_pct}%` : ''}</td>
@@ -516,6 +541,10 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
           sale={{ lines: toServerLines(cart.lines), customer_id: customer?.is_default ? null : customer?.id ?? null, price_list_position: cart.list_position,
             doc_type: docType, quotation_id: cart.quotation_id ?? null, suspended_id: cart.suspended_id ?? null }}
           onClose={() => { setPaying(false); focusSearch() }} onPaid={onPaid} />
+      )}
+      {layaway && customer && (
+        <ApartadoModal companyId={companyId} total={totals.total} money={money} customer={customer} lines={toServerLines(cart.lines)}
+          listPosition={cart.list_position} onClose={() => { setLayaway(false); focusSearch() }} onDone={(r) => void onLayaway(r)} />
       )}
       {custOpen && (
         <CustomerModal companyId={companyId} onClose={() => { setCustOpen(false); focusSearch() }}

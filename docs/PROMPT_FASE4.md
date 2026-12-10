@@ -10,9 +10,10 @@ Antes de empezar:
 
 Trabaja en la rama `claude/fase-4-credito-finanzas`. Usa una migración nueva: `supabase/migrations/20261211000001_credito_finanzas.sql`. No edites migraciones ya aplicadas.
 
-Estado: los puntos 1 (venta a crédito) y 2 (abonos, estado de cuenta, morosos) ya están en producción
-(`20261211000001_credito_abonos.sql`, pruebas `05_credito_abonos.sql`). Continúa desde el punto 3 con una
-migración nueva (por ejemplo `20261212000001_compras.sql`) y pruebas `06_*.sql`.
+Estado: **Fase 4 completa en producción.** Migraciones `20261211000001_credito_abonos.sql`,
+`20261212000001_compras.sql`, `20261213000001_apartados.sql`, `20261214000001_finanzas.sql` y
+`20261215000001_promociones.sql`; pruebas `05` a `09`. Ver docs/ARQUITECTURA.md §4.4–4.5.
+Lo siguiente es la Fase 5 (reportes, facturación, utilidades, respaldo y etiquetas).
 
 Implementa:
 1. Venta a crédito.

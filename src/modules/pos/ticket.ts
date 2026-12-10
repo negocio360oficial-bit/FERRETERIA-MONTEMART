@@ -168,6 +168,10 @@ export async function printCashCut(sessionId: string, money: MoneySettings) {
       ${row('Salidas de efectivo', -sum.salidas)}
       ${row('Devoluciones', -sum.devoluciones)}
       ${Number(sum.abonos_cash ?? 0) > 0 ? row('Abonos de clientes (efectivo)', sum.abonos_cash) : ''}
+      ${Number(sum.apartados_cash ?? 0) > 0 ? row('Apartados (efectivo)', sum.apartados_cash) : ''}
+      ${Number(sum.ingresos_caja ?? 0) > 0 ? row('Ingresos generales', sum.ingresos_caja) : ''}
+      ${Number(sum.gastos_caja ?? 0) > 0 ? row('Gastos pagados de caja', -sum.gastos_caja) : ''}
+      ${Number(sum.pagos_proveedores ?? 0) > 0 ? row('Pagos a proveedores', -sum.pagos_proveedores) : ''}
       <tr class="grand"><td>Efectivo esperado</td><td class="r">${formatMoney(sum.expected_cash, money)}</td></tr>
       ${s.counted_cash != null ? row('Efectivo contado', s.counted_cash) + row('Diferencia', s.difference) : ''}
     </table><hr>
@@ -214,4 +218,43 @@ export async function printCustomerPayment(paymentId: string, money: MoneySettin
     <div class="c pre">${esc(h.settings.ticket_footer || 'GRACIAS POR SU PAGO')}</div>
     <div class="sign">FIRMA DE QUIEN RECIBE</div>`
   printHtml(frame(h, p.number, body))
+}
+
+/** Ticket de apartado: artículos reservados, pagos recibidos y saldo. */
+export async function printLayaway(layawayId: string, money: MoneySettings, opts: { copy?: boolean } = {}) {
+  const { data: l, error } = await supabase.from('layaways')
+    .select('*, layaway_items(*), layaway_payments(number, amount, reference, created_at, payment_methods(name)), customers(tax_id, phone)')
+    .eq('id', layawayId).single()
+  if (error) throw error
+  const h = await loadHeader(l.company_id, l.branch_id)
+  const tz = String(h.settings.timezone ?? 'America/Managua')
+  const { data: u } = await supabase.from('profiles').select('full_name,email').eq('id', l.user_id).maybeSingle()
+  const items = [...(l.layaway_items as Array<Item & { line_no: number }>)].sort((a, b) => a.line_no - b.line_no)
+  const pays = [...(l.layaway_payments as Array<{ number: string; amount: number; reference: string | null; created_at: string; payment_methods: { name: string } | null }>)]
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const paid = pays.reduce((s2, p) => s2 + Number(p.amount), 0)
+  const body = `
+    ${opts.copy ? '<div class="c b">*** REIMPRESIÓN ***</div>' : ''}
+    ${l.status === 'cancelado' ? '<div class="c b">*** CANCELADO ***</div>' : ''}
+    ${l.status === 'liquidado' ? '<div class="c b">*** LIQUIDADO ***</div>' : ''}
+    <div class="c b">APARTADO # ${esc(l.number)}</div>
+    <div>FECHA: ${esc(formatDateTime(l.created_at, tz))}</div>
+    <div>ATENDIÓ: ${esc(u?.full_name || u?.email || '')}</div>
+    <div>CLIENTE: ${esc(l.customer_name)}</div>
+    ${l.customers?.phone ? `<div>TEL.: ${esc(l.customers.phone)}</div>` : ''}
+    ${itemsHtml(items, money)}
+    <table>
+      <tr class="grand"><td>TOTAL.........</td><td class="r">${formatMoney(l.total, money)}</td></tr>
+    </table><hr><div class="b">PAGOS</div><table>
+      ${pays.map((p) => `<tr><td>${esc(formatDate(p.created_at))} ${esc(p.payment_methods?.name)}</td><td class="r">${formatMoney(p.amount, money)}</td></tr>`).join('')}
+      <tr><td>PAGADO</td><td class="r">${formatMoney(paid, money)}</td></tr>
+      <tr class="grand"><td>SALDO</td><td class="r">${formatMoney(Math.max(0, Number(l.total) - paid), money)}</td></tr>
+    </table>
+    ${l.status === 'vigente' ? `<div class="b">LIQUIDAR A MÁS TARDAR: ${esc(formatDate(l.due_date))}</div>` : ''}
+    ${l.status === 'cancelado' && Number(l.refund_amount) > 0 ? `<div>REEMBOLSADO: ${formatMoney(l.refund_amount, money)}</div>` : ''}
+    ${l.notes ? `<div class="pre">${esc(l.notes)}</div>` : ''}
+    <br>${STARS}
+    <div class="c">CONSERVE ESTE COMPROBANTE PARA RETIRAR SU MERCANCÍA</div>
+    <div class="sign">FIRMA DEL CLIENTE</div>`
+  printHtml(frame(h, l.number, body))
 }

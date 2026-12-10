@@ -44,6 +44,15 @@ const InventarioFisicoPage = lazy(() => import('@/modules/inventario/InventarioF
 const CarteraPage = lazy(() => import('@/modules/cxc/CarteraPage'))
 const EstadoCuentaPage = lazy(() => import('@/modules/cxc/EstadoCuentaPage'))
 const AbonosPage = lazy(() => import('@/modules/cxc/AbonosPage'))
+const OrdenesPage = lazy(() => import('@/modules/compras/OrdenesPage'))
+const ComprasPage = lazy(() => import('@/modules/compras/ComprasPage'))
+const DocumentoCompraPage = lazy(() => import('@/modules/compras/DocumentoCompraPage'))
+const CxpPage = lazy(() => import('@/modules/compras/CxpPage'))
+const EstadoProveedorPage = lazy(() => import('@/modules/compras/EstadoProveedorPage'))
+const ApartadosPage = lazy(() => import('@/modules/apartados/ApartadosPage'))
+const MovimientosFinPage = lazy(() => import('@/modules/finanzas/MovimientosFinPage'))
+const FlujoPage = lazy(() => import('@/modules/finanzas/FlujoPage'))
+const PromocionesPage = lazy(() => import('@/modules/promociones/PromocionesPage'))
 
 const guard = (perms: string[], el: ReactNode) => <RequirePerm perms={perms}>{el}</RequirePerm>
 
@@ -89,6 +98,17 @@ function Private() {
           <Route path="/cxc" element={guard(['cxc.ver'], <CarteraPage />)} />
           <Route path="/cxc/abonos" element={guard(['cxc.ver'], <AbonosPage />)} />
           <Route path="/cxc/:id" element={guard(['cxc.ver'], <EstadoCuentaPage />)} />
+          <Route path="/compras" element={guard(['compras.ver', 'cxp.ver'], <ComprasPage />)} />
+          <Route path="/compras/nueva" element={guard(['compras.recibir'], <DocumentoCompraPage mode="compra" />)} />
+          <Route path="/compras/ordenes" element={guard(['compras.ver'], <OrdenesPage />)} />
+          <Route path="/compras/ordenes/nueva" element={guard(['compras.crear'], <DocumentoCompraPage key="orden" mode="orden" />)} />
+          <Route path="/cxp" element={guard(['cxp.ver'], <CxpPage />)} />
+          <Route path="/cxp/:id" element={guard(['cxp.ver'], <EstadoProveedorPage />)} />
+          <Route path="/apartados" element={guard(['apartados.crear', 'ventas.ver_todas'], <ApartadosPage />)} />
+          <Route path="/gastos" element={guard(['gastos.registrar', 'finanzas.ver'], <MovimientosFinPage key="gasto" kind="gasto" />)} />
+          <Route path="/ingresos" element={guard(['ingresos.registrar', 'finanzas.ver'], <MovimientosFinPage key="ingreso" kind="ingreso" />)} />
+          <Route path="/flujo" element={guard(['finanzas.ver', 'reportes.financieros'], <FlujoPage />)} />
+          <Route path="/promociones" element={guard(['precios.modificar', 'productos.ver'], <PromocionesPage />)} />
           <Route path="/restablecer" element={<ResetPasswordPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
