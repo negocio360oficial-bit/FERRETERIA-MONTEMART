@@ -16,4 +16,10 @@ for f in supabase/tests/[0-9][0-9]_*.sql; do
   out=$(psql -q -At -d "$DB" -v ON_ERROR_STOP=1 -f "$f" 2>&1) || status=1
   echo "$out" | grep -E 'OK|FALLO|ERROR|PASARON' | sed 's/^psql:[^ ]* //; s/^NOTICE:  //'
 done
+for f in supabase/tests/[0-9][0-9]_*.sh; do
+  [ -e "$f" ] || continue
+  echo "== $f"
+  TEST_DB=$DB bash "$f" 2>&1 | grep -E 'OK|FALLO|ERROR|PASARON' || status=1
+  [ "${PIPESTATUS[0]}" = 0 ] || status=1
+done
 exit $status
