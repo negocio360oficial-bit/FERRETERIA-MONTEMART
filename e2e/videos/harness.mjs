@@ -55,6 +55,20 @@ const CURSOR = () => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const wavInfo = (buf) => ({ rate: buf.readUInt32LE(24), data: buf.subarray(buf.indexOf('data') + 8) })
 
+/** Divide un texto largo en partes de hasta dos líneas, repartiendo el tiempo de la voz según su largo. */
+export function subtitulos(texto, at, dur, end, max = 150) {
+  const partes = []
+  for (const frase of texto.split(/(?<=[.:;?!])\s+/)) {
+    const ult = partes.at(-1)
+    if (ult && (ult + ' ' + frase).length <= max) partes[partes.length - 1] = ult + ' ' + frase
+    else if (frase.length <= max) partes.push(frase)
+    else { let cur = ''; for (const w of frase.split(/(?<=,)\s+/)) { if (cur && (cur + ' ' + w).length > max) { partes.push(cur); cur = w } else cur = cur ? cur + ' ' + w : w } partes.push(cur) }
+  }
+  const total = partes.reduce((a, p) => a + p.length, 0)
+  let t = at
+  return partes.map((p, i) => { const a = t; t = i === partes.length - 1 ? end : at + dur * (partes.slice(0, i + 1).reduce((x, q) => x + q.length, 0) / total); return [a, t, p] })
+}
+
 export async function grabar({ nombre, titulo, pasos, viewport = { width: 1280, height: 640 } }) {
   const dir = join(OUT, nombre)
   await mkdir(join(dir, 'frames'), { recursive: true })
@@ -223,9 +237,9 @@ export async function grabar({ nombre, titulo, pasos, viewport = { width: 1280, 
     `Style: Tit,Inter,30,&H0000C8FF,&H0000C8FF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,0,0,7,40,40,${H + 10},1`,
     '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     `Dialogue: 0,${ts(0)},${ts((tEnd - t0) / 1000 + 1)},Tit,,0,0,0,,${titulo}`,
-    ...marks.map((m, i) => {
+    ...marks.flatMap((m, i) => {
       const end = i + 1 < marks.length ? Math.min(marks[i + 1].at, m.at + m.dur + 1.5) : m.at + m.dur + 1.5
-      return `Dialogue: 0,${ts(m.at)},${ts(end)},Sub,,0,0,0,,${m.texto.replace(/\n/g, '\\N')}`
+      return subtitulos(m.texto, m.at, m.dur, end).map(([a, b, t]) => `Dialogue: 0,${ts(a)},${ts(b)},Sub,,0,0,0,,${t}`)
     }),
   ]
   await writeFile(join(dir, 'subs.ass'), ass.join('\n'))
