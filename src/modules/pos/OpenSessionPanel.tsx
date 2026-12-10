@@ -5,13 +5,16 @@ import { useActiveCompany } from '@/context/CompanyProvider'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { Button, Card, ErrorBox, Field, Input, Select, Spinner } from '@/components/ui'
-import { rpc } from './api'
+import { rpc, usdReady, usePosSettings } from './api'
 
 /** Apertura de turno: elegir caja de la sucursal y fondo inicial. */
 export function OpenSessionPanel({ onOpened }: { onOpened: () => void }) {
-  const { branch, can } = useActiveCompany()
+  const { companyId, branch, can } = useActiveCompany()
+  const settings = usePosSettings(companyId)
+  const withUsd = usdReady(settings.data)
   const [reg, setReg] = useState('')
   const [amount, setAmount] = useState('0')
+  const [usd, setUsd] = useState('0')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const regs = useQuery({
@@ -34,8 +37,10 @@ export function OpenSessionPanel({ onOpened }: { onOpened: () => void }) {
     const n = Number(amount.replace(',', '.'))
     if (!reg) return setErr('Seleccione la caja')
     if (!Number.isFinite(n) || n < 0) return setErr('Fondo inicial no válido')
+    const u = withUsd ? Number(usd.replace(',', '.')) : 0
+    if (!Number.isFinite(u) || u < 0) return setErr('Fondo en dólares no válido')
     setBusy(true); setErr(null)
-    try { await rpc('open_cash_session', { p_register: reg, p_opening_amount: n }); onOpened() } catch (e) { setErr(friendlyError(e)) } finally { setBusy(false) }
+    try { await rpc('open_cash_session', { p_register: reg, p_opening_amount: n, p_opening_usd: u }); onOpened() } catch (e) { setErr(friendlyError(e)) } finally { setBusy(false) }
   }
   return (
     <Card title="Abrir turno de caja" className="mx-auto mt-10 max-w-md">
@@ -48,7 +53,12 @@ export function OpenSessionPanel({ onOpened }: { onOpened: () => void }) {
               {regs.data?.map((r) => <option key={r.id} value={r.id} disabled={r.busy}>{r.code} · {r.name}{r.busy ? ' (turno abierto)' : ''}</option>)}
             </Select>
           )}</Field>
-          <Field label="Fondo inicial (efectivo en caja)">{(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} />}</Field>
+          <Field label="Fondo inicial en córdobas (C$)">{(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} />}</Field>
+          {withUsd && (
+            <Field label="Fondo inicial en dólares (US$)" hint="Dólares que ya están en la gaveta al abrir; escriba 0 si no hay">
+              {(id) => <Input id={id} inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} onFocus={(e) => e.target.select()} />}
+            </Field>
+          )}
           <Button loading={busy} icon={<Lock className="size-4" />} onClick={() => void open()}>Abrir turno</Button>
         </div>
       )}

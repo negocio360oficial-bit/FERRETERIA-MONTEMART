@@ -14,7 +14,8 @@ import { productImageUrl } from '@/lib/images'
 import { Button, cx, ErrorBox, Field, Input, Modal, Spinner, useConfirm, useToast } from '@/components/ui'
 import { formatQty, usePriceLists } from '@/modules/inventario/api'
 import {
-  applyPromos, cartTotals, emptyCart, lineTotal, posProducts, rpc, toServerLines, useActivePromotions, useDefaultCustomer, useMySession,
+  applyPromos, cartTotals, emptyCart, lineTotal, nioToUsdCeil, posProducts, rpc, toServerLines, USD, usdReady, useActivePromotions, useDefaultCustomer,
+  useMySession, usePosSettings,
   type Cart, type CartLine, type Customer, type PosProduct,
 } from './api'
 import { OpenSessionPanel } from './OpenSessionPanel'
@@ -59,15 +60,13 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
   const [params, setParams] = useSearchParams()
   const defaultCustomer = useDefaultCustomer(companyId)
   const lists = usePriceLists(companyId)
-  const settings = useQuery({
-    queryKey: ['pos_settings', companyId],
-    queryFn: async () => {
-      const { data, error } = await supabase.from('company_settings').select('prices_include_tax,default_tax_rate').eq('company_id', companyId).single()
-      if (error) throw error
-      return data
-    },
-  })
+  const settings = usePosSettings(companyId)
   const includeTax = settings.data?.prices_include_tax ?? true
+  // IVA: «siempre», «nunca» u «opcional» (la casilla «Cobrar IVA» decide en cada venta; el servidor aplica la misma regla).
+  const taxMode = settings.data?.tax_mode ?? 'siempre'
+  const [taxChoice, setTaxChoice] = useState<boolean | null>(null)
+  const applyTax = taxMode === 'siempre' ? true : taxMode === 'nunca' ? false : (taxChoice ?? settings.data?.tax_default_on ?? true)
+  const usdRate = usdReady(settings.data) ? settings.data.usd_rate : null
 
   const [cart, setCart] = useState<Cart>(emptyCart)
   const [sel, setSel] = useState(0)
@@ -95,7 +94,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
   const promos = useActivePromotions(companyId, promoIds, cart.list_position)
   // Líneas con promociones aplicadas (vista previa; el servidor vuelve a calcular el precio).
   const priced = useMemo(() => applyPromos(cart.lines, promos.data), [cart.lines, promos.data])
-  const totals = useMemo(() => cartTotals(priced, includeTax), [priced, includeTax])
+  const totals = useMemo(() => cartTotals(priced, includeTax, applyTax), [priced, includeTax, applyTax])
   const current = priced[sel] ?? null
   const modalOpen = !!prompt || paying || layaway || custOpen || !!cashMov || waitOpen || checker
   const focusSearch = useCallback(() => setTimeout(() => searchRef.current?.focus(), 0), [])
@@ -236,7 +235,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
 
   const clearCart = useCallback(async () => {
     if (cart.lines.length && !(await confirm({ title: 'Borrar venta', message: '¿Quitar todos los productos de la venta actual?', danger: true, confirmText: 'Borrar' }))) return
-    setCart(emptyCart()); setSel(0); setDocType('ticket'); focusSearch()
+    setCart(emptyCart()); setTaxChoice(null); setSel(0); setDocType('ticket'); focusSearch()
   }, [cart.lines.length, confirm, focusSearch])
 
   const startPay = useCallback(() => {
@@ -255,7 +254,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
   async function onLayaway(r: { id: string; number: string; sale_id: string | null }) {
     setLayaway(false)
     if (cart.suspended_id) await supabase.from('suspended_sales').delete().eq('id', cart.suspended_id)
-    setCart(emptyCart()); setSel(0); setDocType('ticket')
+    setCart(emptyCart()); setTaxChoice(null); setSel(0); setDocType('ticket')
     toast.success(r.sale_id ? `Apartado ${r.number} pagado completo y entregado` : `Apartado ${r.number} registrado`)
     void qc.invalidateQueries({ queryKey: ['open_sessions'] })
     void qc.invalidateQueries({ queryKey: ['layaways'] })
@@ -266,7 +265,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
   async function onPaid(r: { id: string; number: string; total: number; change: number }, paid: number) {
     setPaying(false)
     setLast({ id: r.id, number: r.number, total: r.total, paid, change: r.change })
-    setCart(emptyCart()); setSel(0); setDocType('ticket')
+    setCart(emptyCart()); setTaxChoice(null); setSel(0); setDocType('ticket')
     toast.success(`Venta ${r.number} registrada`)
     void qc.invalidateQueries({ queryKey: ['open_sessions'] })
     if (printOnPay) printSale(r.id, money).catch((e) => toast.error(`No se pudo imprimir: ${friendlyError(e)}`))
@@ -278,11 +277,11 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
     setBusy(true)
     try {
       const r = await rpc<{ id: string; number: string }>('save_quotation', {
-        p_company: companyId, p_q: { branch_id: branchId, customer_id: customer?.is_default ? null : customer?.id, price_list_position: cart.list_position, lines: toServerLines(cart.lines) },
+        p_company: companyId, p_q: { branch_id: branchId, customer_id: customer?.is_default ? null : customer?.id, price_list_position: cart.list_position, lines: toServerLines(cart.lines), apply_tax: applyTax },
       })
       toast.success(`Cotización ${r.number} guardada`)
       printQuotation(r.id, money).catch((e) => toast.error(friendlyError(e)))
-      setCart(emptyCart()); setSel(0)
+      setCart(emptyCart()); setTaxChoice(null); setSel(0)
     } catch (e) {
       toast.error(friendlyError(e))
     } finally {
@@ -300,7 +299,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
       })
       if (error) throw error
       toast.success('Venta puesta en espera')
-      setCart(emptyCart()); setSel(0)
+      setCart(emptyCart()); setTaxChoice(null); setSel(0)
       if (cart.suspended_id) await supabase.from('suspended_sales').delete().eq('id', cart.suspended_id)
     } catch (e) {
       toast.error(friendlyError(e))
@@ -506,11 +505,21 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
             <Row label="Subtotal" value={formatMoney(totals.subtotal, money)} />
             <Row label="Descuento" value={formatMoney(totals.discount, money)} />
             <Row label="IVA" value={formatMoney(totals.tax, money)} />
-            <p className="mt-1 text-[11px] text-slate-400">{listName} · {includeTax ? 'precios con IVA incluido' : 'IVA agregado al precio'}</p>
+            {taxMode === 'opcional' && (
+              <label className="mt-1 flex items-center gap-2 rounded bg-sky-50 px-2 py-1 text-sm font-medium text-sky-900">
+                <input type="checkbox" checked={applyTax} onChange={(e) => setTaxChoice(e.target.checked)} /> Cobrar IVA en esta venta
+              </label>
+            )}
+            <p className="mt-1 text-[11px] text-slate-400">
+              {listName} · {!applyTax ? 'venta sin IVA' : includeTax ? 'precios con IVA incluido' : 'IVA agregado al precio'}
+            </p>
           </div>
           <div className="rounded-md bg-gradient-to-b from-sky-600 to-sky-800 p-3 text-right text-white shadow-inner">
             <p className="text-xs font-semibold tracking-wide">TOTAL</p>
             <p className="text-4xl font-black tabular-nums">{formatMoney(totals.total, money)}</p>
+            {usdRate && totals.total > 0 && (
+              <p className="text-sm tabular-nums text-sky-100">{formatMoney(nioToUsdCeil(totals.total, usdRate), USD)} · T/C {formatMoney(usdRate, money)}</p>
+            )}
           </div>
           <button onClick={startPay} disabled={!cart.lines.length}
             className="flex min-h-16 items-center justify-center gap-2 rounded-md bg-emerald-600 text-2xl font-black text-white shadow hover:bg-emerald-700 disabled:opacity-50">
@@ -537,13 +546,13 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
 
       <PromptModal prompt={prompt} onClose={() => { setPrompt(null); focusSearch() }} />
       {paying && (
-        <PaymentModal companyId={companyId} total={totals.total} money={money} customer={customer} canCredit={can('pos.venta_credito')}
+        <PaymentModal companyId={companyId} total={totals.total} money={money} customer={customer} canCredit={can('pos.venta_credito')} settings={settings.data}
           sale={{ lines: toServerLines(cart.lines), customer_id: customer?.is_default ? null : customer?.id ?? null, price_list_position: cart.list_position,
-            doc_type: docType, quotation_id: cart.quotation_id ?? null, suspended_id: cart.suspended_id ?? null }}
+            doc_type: docType, apply_tax: applyTax, quotation_id: cart.quotation_id ?? null, suspended_id: cart.suspended_id ?? null }}
           onClose={() => { setPaying(false); focusSearch() }} onPaid={onPaid} />
       )}
       {layaway && customer && (
-        <ApartadoModal companyId={companyId} total={totals.total} money={money} customer={customer} lines={toServerLines(cart.lines)}
+        <ApartadoModal companyId={companyId} total={totals.total} money={money} customer={customer} lines={toServerLines(cart.lines)} applyTax={applyTax}
           listPosition={cart.list_position} onClose={() => { setLayaway(false); focusSearch() }} onDone={(r) => void onLayaway(r)} />
       )}
       {custOpen && (

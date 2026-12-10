@@ -16,6 +16,7 @@ export async function loadHeader(companyId: string, branchId: string): Promise<H
   return { company: c.data ?? {}, branch: b.data ?? {}, settings: s.data ?? {} }
 }
 
+const USD_FMT: MoneySettings = { symbol: 'US$', decimals: 2 }
 const STARS = '<div class="stars">********************************************************************</div>'
 const logoUrl = () => new URL('./brand/logo-ticket.svg', window.location.href).href
 
@@ -82,7 +83,7 @@ function itemsHtml(items: Item[], money: MoneySettings) {
 export function saleTicketHtml(h: Header, sale: any, cashier: { full_name?: string; email?: string } | null, money: MoneySettings, opts: { copy?: boolean } = {}) {
   const tz = String(h.settings.timezone ?? 'America/Managua')
   const items = [...(sale.sale_items as Item[] & { line_no: number }[])].sort((a, b) => a.line_no - b.line_no)
-  const pays = sale.sale_payments as Array<{ amount: number; reference: string | null; kind?: string; payment_methods: { name: string } | null }>
+  const pays = sale.sale_payments as Array<{ amount: number; reference: string | null; kind?: string; currency?: string; foreign_amount?: number | null; exchange_rate?: number | null; payment_methods: { name: string } | null }>
   const credit = pays.some((p) => p.kind === 'credito')
   const ar = (Array.isArray(sale.accounts_receivable) ? sale.accounts_receivable[0] : sale.accounts_receivable) as { due_date: string } | null | undefined
   const pay = pays.map((p) => p.payment_methods?.name).filter(Boolean).join(' + ')
@@ -103,7 +104,9 @@ export function saleTicketHtml(h: Header, sale: any, cashier: { full_name?: stri
       <tr><td>SUBTOTAL</td><td class="r">${formatMoney(sale.subtotal, money)}</td></tr>
       <tr><td>IVA</td><td class="r">${formatMoney(sale.tax_total, money)}</td></tr>
       <tr class="grand"><td>TOTAL.........</td><td class="r">${formatMoney(sale.total, money)}</td></tr>
-      ${pays.map((p) => `<tr><td>${esc(p.payment_methods?.name)}${p.reference ? ` (${esc(p.reference)})` : ''}</td><td class="r">${formatMoney(p.amount, money)}</td></tr>`).join('')}
+      ${pays.map((p) => p.currency === 'USD'
+        ? `<tr><td>${esc(p.payment_methods?.name)} ${formatMoney(p.foreign_amount, USD_FMT)}</td><td class="r">${formatMoney(p.amount, money)}</td></tr><tr><td colspan="2">  T/C ${formatMoney(p.exchange_rate, money)} por US$1</td></tr>`
+        : `<tr><td>${esc(p.payment_methods?.name)}${p.reference ? ` (${esc(p.reference)})` : ''}</td><td class="r">${formatMoney(p.amount, money)}</td></tr>`).join('')}
       <tr><td>CAMBIO</td><td class="r">${formatMoney(sale.change_amount, money)}</td></tr>
     </table>
     ${credit && ar?.due_date ? `<div class="b">VENCE EL CRÉDITO: ${esc(formatDate(ar.due_date))}</div>` : ''}
@@ -118,7 +121,7 @@ export function saleTicketHtml(h: Header, sale: any, cashier: { full_name?: stri
 /** Imprime (o reimprime) el ticket/factura de una venta con los datos guardados en el servidor. */
 export async function printSale(saleId: string, money: MoneySettings, opts: { copy?: boolean } = {}) {
   const { data: sale, error } = await supabase.from('sales')
-    .select('*, sale_items(*), sale_payments(amount, reference, kind, payment_methods(name)), registers(code), accounts_receivable(due_date)')
+    .select('*, sale_items(*), sale_payments(amount, reference, kind, currency, foreign_amount, exchange_rate, payment_methods(name)), registers(code), accounts_receivable(due_date)')
     .eq('id', saleId).single()
   if (error) throw error
   const h = await loadHeader(sale.company_id, sale.branch_id)
@@ -156,6 +159,8 @@ export async function printCashCut(sessionId: string, money: MoneySettings) {
   const sum = s.summary ?? (await supabase.rpc('cash_session_summary', { p_session: sessionId })).data
   const { data: u } = await supabase.from('profiles').select('full_name,email').eq('id', s.user_id).maybeSingle()
   const row = (a: string, b: unknown) => `<tr><td>${esc(a)}</td><td class="r">${formatMoney(Number(b ?? 0), money)}</td></tr>`
+  const usdRow = (a: string, b: unknown) => `<tr><td>${esc(a)}</td><td class="r">${formatMoney(Number(b ?? 0), USD_FMT)}</td></tr>`
+  const hasUsd = Number(sum.opening_usd ?? 0) !== 0 || Number(sum.expected_usd ?? 0) !== 0 || Number(sum.usd_sales ?? 0) !== 0 || (s.counted_usd != null && Number(s.counted_usd) !== 0)
   const body = `
     <div class="c b">CORTE DE CAJA · TURNO ${s.number}</div>
     <div>Caja: ${esc(s.registers?.code)} · ${esc(u?.full_name || u?.email || '')}</div>
@@ -172,9 +177,17 @@ export async function printCashCut(sessionId: string, money: MoneySettings) {
       ${Number(sum.ingresos_caja ?? 0) > 0 ? row('Ingresos generales', sum.ingresos_caja) : ''}
       ${Number(sum.gastos_caja ?? 0) > 0 ? row('Gastos pagados de caja', -sum.gastos_caja) : ''}
       ${Number(sum.pagos_proveedores ?? 0) > 0 ? row('Pagos a proveedores', -sum.pagos_proveedores) : ''}
-      <tr class="grand"><td>Efectivo esperado</td><td class="r">${formatMoney(sum.expected_cash, money)}</td></tr>
-      ${s.counted_cash != null ? row('Efectivo contado', s.counted_cash) + row('Diferencia', s.difference) : ''}
+      <tr class="grand"><td>${hasUsd ? 'Córdobas esperados' : 'Efectivo esperado'}</td><td class="r">${formatMoney(sum.expected_cash, money)}</td></tr>
+      ${s.counted_cash != null ? row(hasUsd ? 'Córdobas contados' : 'Efectivo contado', s.counted_cash) + row('Diferencia', s.difference) : ''}
     </table><hr>
+    ${hasUsd ? `<div class="b">Dólares (US$)</div><table>
+      ${usdRow('Fondo inicial', sum.opening_usd)}
+      ${usdRow('Ventas en dólares', sum.usd_sales)}
+      ${Number(sum.usd_entradas ?? 0) > 0 ? usdRow('Entradas', sum.usd_entradas) : ''}
+      ${Number(sum.usd_salidas ?? 0) > 0 ? usdRow('Salidas', -sum.usd_salidas) : ''}
+      <tr class="grand"><td>Dólares esperados</td><td class="r">${formatMoney(sum.expected_usd, USD_FMT)}</td></tr>
+      ${s.counted_usd != null ? usdRow('Dólares contados', s.counted_usd) + usdRow('Diferencia', s.difference_usd) : ''}
+    </table><hr>` : ''}
     <div class="b">Ventas por forma de pago</div><table>
       ${(sum.methods as Array<{ name: string; amount: number }>).map((m) => row(m.name, m.amount)).join('')}
     </table><hr><table>

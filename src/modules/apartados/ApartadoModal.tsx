@@ -10,9 +10,9 @@ type Result = { id: string; number: string; total: number; paid: number; balance
  * Convierte el carrito en un apartado: reserva la mercancía y recibe el anticipo.
  * El servidor recalcula precios, valida cliente, turno y existencias.
  */
-export function ApartadoModal({ companyId, total, money, customer, lines, listPosition, onClose, onDone }: {
+export function ApartadoModal({ companyId, total, money, customer, lines, listPosition, applyTax, onClose, onDone }: {
   companyId: string; total: number; money: MoneySettings; customer: Customer
-  lines: unknown[]; listPosition: number
+  lines: unknown[]; listPosition: number; applyTax?: boolean
   onClose: () => void; onDone: (r: Result) => void
 }) {
   const methods = usePaymentMethods(companyId)
@@ -40,7 +40,7 @@ export function ApartadoModal({ companyId, total, money, customer, lines, listPo
     try {
       const r = await rpc<Result>('create_layaway', {
         p_company: companyId,
-        p: { customer_id: customer.id, price_list_position: listPosition, due_days: d, notes: notes.trim() || null, lines, payments, client_request_id: requestId },
+        p: { customer_id: customer.id, price_list_position: listPosition, due_days: d, notes: notes.trim() || null, lines, payments, client_request_id: requestId, apply_tax: applyTax ?? null },
       })
       onDone(r)
     } catch (e) { setErr(friendlyError(e)) } finally { setBusy(false) }

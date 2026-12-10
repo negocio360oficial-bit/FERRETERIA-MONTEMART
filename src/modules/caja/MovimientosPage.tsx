@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { formatDateTime, formatMoney } from '@/lib/money'
 import { Badge, Button, Card, DataTable, ErrorBox, PageHeader, Spinner } from '@/components/ui'
-import { useMySession } from '@/modules/pos/api'
+import { USD, useMySession } from '@/modules/pos/api'
 import { CashMovementModal } from '@/modules/pos/CashMovementModal'
 
 export default function MovimientosPage() {
@@ -22,7 +22,7 @@ export default function MovimientosPage() {
       if (branch) q = q.eq('branch_id', branch.id)
       const { data, error } = await q
       if (error) throw error
-      return data as Array<{ id: string; type: string; amount: number; reason: string; created_at: string; cash_sessions: { number: number } | null }>
+      return data as Array<{ id: string; type: string; amount: number; currency: string; reason: string; created_at: string; cash_sessions: { number: number } | null }>
     },
   })
   const ok = !!session.data && can('caja.movimientos')
@@ -39,7 +39,7 @@ export default function MovimientosPage() {
             { key: 'f', header: 'Fecha', cell: (r) => formatDateTime(r.created_at, timezone) },
             { key: 't', header: 'Turno', cell: (r) => r.cash_sessions?.number },
             { key: 'y', header: 'Tipo', cell: (r) => <Badge tone={r.type === 'entrada' ? 'green' : r.type === 'salida' ? 'red' : 'amber'}>{r.type}</Badge> },
-            { key: 'm', header: 'Monto', cell: (r) => formatMoney(r.amount, money) },
+            { key: 'm', header: 'Monto', cell: (r) => formatMoney(r.amount, r.currency === 'USD' ? USD : money) },
             { key: 'r', header: 'Motivo', cell: (r) => r.reason },
           ]} />
         )}

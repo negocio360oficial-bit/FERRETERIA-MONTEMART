@@ -39,7 +39,7 @@ function TileButton({ t }: { t: Tile }) {
 }
 
 // [etiqueta, clave en totals.by_kind o en totals]
-const SALES_LINES: Array<[string, string]> = [['(+) En efectivo', 'k:efectivo'], ['(+) Con tarjeta de crédito', 'k:tarjeta_credito'], ['(+) Con tarjeta de débito', 'k:tarjeta_debito'],
+const SALES_LINES: Array<[string, string]> = [['(+) En efectivo', 'k:efectivo'], ['(+) En dólares (equivalente C$)', 'k:efectivo_usd'], ['(+) Con tarjeta de crédito', 'k:tarjeta_credito'], ['(+) Con tarjeta de débito', 'k:tarjeta_debito'],
   ['(+) Con cheque', 'k:cheque'], ['(+) Con transferencia', 'k:transferencia'], ['(+) A crédito', 'k:credito'], ['(+) Abonos de clientes', 'abonos'], ['(+) Pagos de apartados', 'apartados'],
   ['(+) Ingresos generales (caja)', 'ingresos_caja'], ['(+) Entradas extraordinarias', 'entradas'], ['(-) Todas las devoluciones', 'devoluciones'], ['(-) Salidas extraordinarias', 'salidas'],
   ['(-) Gastos pagados de caja', 'gastos_caja'], ['(-) Pagos a proveedores', 'pagos_proveedores']]

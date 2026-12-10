@@ -8,12 +8,17 @@ import { friendlyError } from '@/lib/errors'
 import { formatMoney } from '@/lib/money'
 import { Button, Card, DataTable, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner, StatusBadge, Textarea, useToast } from '@/components/ui'
 import { usePriceLists } from '@/modules/inventario/api'
-import { searchCustomers, type Customer } from '@/modules/pos/api'
+import { searchCustomers, usePosSettings, type Customer } from '@/modules/pos/api'
 
 const blank = { name: '', code: '', legal_name: '', tax_id: '', phone: '', email: '', address: '', price_list_position: '1', credit_limit: '0', credit_days: '0', notes: '', status: 'activo' }
 
 export default function ClientesPage() {
   const { companyId, money, can } = useActiveCompany()
+  const settings = usePosSettings(companyId)
+  // Cliente nuevo: se proponen los días y el límite de crédito de la configuración (solo si el usuario puede asignar crédito).
+  const newCustomer = () => can('clientes.limite_credito') && settings.data
+    ? { ...blank, credit_limit: String(settings.data.credit_default_limit), credit_days: String(settings.data.credit_default_days) }
+    : { ...blank }
   const lists = usePriceLists(companyId)
   const toast = useToast()
   const [t, setT] = useState('')
@@ -46,7 +51,7 @@ export default function ClientesPage() {
   const set = (p: Partial<typeof blank>) => setEdit({ ...edit!, ...p })
   return (
     <>
-      <PageHeader title="Clientes" actions={admin && <Button icon={<Plus className="size-4" />} onClick={() => { setErr(null); setEdit({ ...blank }) }}>Nuevo cliente</Button>} />
+      <PageHeader title="Clientes" actions={admin && <Button icon={<Plus className="size-4" />} onClick={() => { setErr(null); setEdit(newCustomer()) }}>Nuevo cliente</Button>} />
       <Card>
         <Input className="mb-3" placeholder="Buscar por nombre, código, RUC o teléfono…" value={t} onChange={(e) => setT(e.target.value)} />
         {list.isLoading ? <Spinner /> : list.error ? <ErrorBox error={friendlyError(list.error)} /> : (

@@ -1,9 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { assertRpcOk } from '@/lib/errors'
-import { addMoney, roundMoney } from '@/lib/money'
+import { addMoney, roundMoney, type MoneySettings } from '@/lib/money'
 
-export type PaymentMethod = { id: string; code: string; name: string; kind: string; requires_reference: boolean; position: number; status: string }
+export type PaymentMethod = {
+  id: string; code: string; name: string; kind: string; requires_reference: boolean; position: number; status: string; currency: 'NIO' | 'USD'
+}
+/** Formato de los importes en dólares. */
+export const USD: MoneySettings = { symbol: 'US$', decimals: 2 }
 export type Customer = {
   id: string; code: string | null; name: string; legal_name: string | null; tax_id: string | null; phone: string | null; email: string | null
   address: string | null; price_list_position: number; credit_limit: number; credit_days: number; is_default: boolean; notes: string | null; status: string
@@ -12,16 +16,18 @@ export type CashSession = {
   id: string; company_id: string; branch_id: string; register_id: string; user_id: string; number: number; opening_amount: number
   status: 'abierto' | 'cerrado'; opened_at: string; closed_at: string | null; expected_cash: number | null; counted_cash: number | null
   difference: number | null; summary: SessionSummary | null; notes: string | null
+  opening_usd: number; expected_usd: number | null; counted_usd: number | null; difference_usd: number | null
   registers?: { code: string; name: string } | null
 }
 export type SessionSummary = {
-  opening_amount: number; methods: Array<{ method_id: string; name: string; kind: string; amount: number }>
+  opening_amount: number; methods: Array<{ method_id: string; name: string; kind: string; amount: number; currency?: string; foreign_amount?: number | null }>
   cash_sales: number; entradas: number; salidas: number; devoluciones: number; expected_cash: number
   sales_count: number; sales_total: number; invoices_count: number; discounts: number; taxes: number; cost_total: number
   voided_count: number; returns_count: number; returns_total: number
   abonos_count?: number; abonos_total?: number; abonos_cash?: number
   pagos_proveedores?: number; apartados_count?: number; apartados_total?: number; apartados_cash?: number
   gastos_caja?: number; ingresos_caja?: number
+  change_given?: number; opening_usd?: number; usd_sales?: number; usd_sales_nio?: number; usd_entradas?: number; usd_salidas?: number; expected_usd?: number
 }
 export type PosProduct = {
   id: string; code: string; name: string; unit_code: string; allow_decimals: boolean; price: number | null; list1_price: number | null
@@ -58,11 +64,11 @@ export function lineTotal(l: CartLine) {
 }
 
 /** Totales de vista previa con la misma regla del servidor (IVA incluido o agregado). */
-export function cartTotals(lines: CartLine[], pricesIncludeTax: boolean) {
+export function cartTotals(lines: CartLine[], pricesIncludeTax: boolean, applyTax = true) {
   let sub = 0, tax = 0, disc = 0, total = 0, items = 0
   for (const l of lines) {
     const t = lineTotal(l)
-    const r = l.tax_rate / 100
+    const r = applyTax ? l.tax_rate / 100 : 0
     const lineTax = pricesIncludeTax ? roundMoney(t.net - t.net / (1 + r)) : roundMoney(t.net * r)
     const lineTotalV = pricesIncludeTax ? t.net : addMoney([t.net, lineTax])
     sub = addMoney([sub, lineTotalV - lineTax]); tax = addMoney([tax, lineTax]); disc = addMoney([disc, t.disc]); total = addMoney([total, lineTotalV])
@@ -76,15 +82,60 @@ export const toServerLines = (lines: CartLine[]) =>
     ? { generic: { description: l.generic.description, price: l.generic.price, tax_rate: l.tax_rate }, quantity: l.quantity, discount_pct: l.discount_pct }
     : { product_id: l.product_id, quantity: l.quantity, discount_pct: l.discount_pct, ...(l.unit_price != null ? { unit_price: l.unit_price } : {}) })
 
-export const usePaymentMethods = (companyId: string) => useQuery({
+/**
+ * Formas de pago. «Anticipo de apartado» es interna (solo la usa el servidor al liquidar apartados)
+ * y los dólares solo se reciben en ventas de caja: el resto de pantallas no los ofrece (el servidor los rechaza).
+ */
+export const usePaymentMethods = (companyId: string, opts: { withUsd?: boolean } = {}) => useQuery({
   queryKey: ['payment_methods', companyId],
   queryFn: async () => {
-    const { data, error } = await supabase.from('payment_methods').select('*').eq('company_id', companyId).order('position')
+    const { data, error } = await supabase.from('payment_methods').select('*').eq('company_id', companyId).order('position').order('code')
     if (error) throw error
-    // «Anticipo de apartado» es interna: solo la usa el servidor al liquidar apartados.
     return (data as PaymentMethod[]).filter((m) => m.kind !== 'anticipo')
   },
+  select: (rows: PaymentMethod[]) => (opts.withUsd ? rows : rows.filter((m) => m.currency !== 'USD')),
 })
+
+export type PosSettings = {
+  prices_include_tax: boolean; default_tax_rate: number; tax_mode: 'siempre' | 'opcional' | 'nunca'; tax_default_on: boolean
+  usd_enabled: boolean; usd_rate: number | null; usd_rate_updated_at: string | null
+  credit_default_days: number; credit_default_limit: number; credit_block_overdue: boolean; credit_grace_days: number
+}
+/** Reglas de cobro de la empresa (IVA, dólares y crédito). El servidor las vuelve a aplicar al guardar. */
+export const usePosSettings = (companyId: string) => useQuery({
+  queryKey: ['pos_settings', companyId],
+  queryFn: async () => {
+    const { data, error } = await supabase.from('company_settings')
+      .select('prices_include_tax,default_tax_rate,tax_mode,tax_default_on,usd_enabled,usd_rate,usd_rate_updated_at,credit_default_days,credit_default_limit,credit_block_overdue,credit_grace_days')
+      .eq('company_id', companyId).single()
+    if (error) throw error
+    const d = data as PosSettings
+    return { ...d, usd_rate: d.usd_rate == null ? null : Number(d.usd_rate), default_tax_rate: Number(d.default_tax_rate), credit_default_limit: Number(d.credit_default_limit) }
+  },
+})
+
+/** Dólares habilitados y con tipo de cambio: se puede cobrar en US$. */
+export const usdReady = (s: PosSettings | undefined): s is PosSettings & { usd_rate: number } => !!s?.usd_enabled && !!s.usd_rate && s.usd_rate > 0
+
+/** El tipo de cambio no se actualizó en el día de hoy (zona horaria de la empresa). */
+export const rateIsStale = (updatedAt: string | null | undefined, timeZone: string, now: Date) => {
+  if (!updatedAt) return false
+  const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone })
+  return day(new Date(updatedAt)) !== day(now)
+}
+
+/** Conversión igual a la del servidor: US$ × tipo de cambio, redondeado a centavos de córdoba. */
+export const usdToNio = (usd: number, rate: number) => {
+  // Aritmética entera exacta (centavos de dólar × diezmilésimas de la tasa) para coincidir con NUMERIC del servidor.
+  const p = Math.round(usd * 100) * Math.round(rate * 10000)
+  return Math.floor((p + 5000) / 10000) / 100
+}
+/** Cuántos dólares cubren un monto en córdobas (redondeado hacia arriba al centavo de dólar). */
+export const nioToUsdCeil = (nio: number, rate: number) => {
+  let usd = Math.ceil(roundMoney(nio / rate) * 100 - 1e-9) / 100
+  while (usdToNio(usd, rate) < nio) usd = roundMoney(usd + 0.01)
+  return usd
+}
 
 export const useDefaultCustomer = (companyId: string) => useQuery({
   queryKey: ['default_customer', companyId],
@@ -140,6 +191,7 @@ export const KIND_LABEL: Record<string, string> = {
 
 export type CustomerCredit = {
   credit_limit: number; credit_days: number; balance: number; available: number; overdue: number; open_count: number; oldest_due: string | null
+  blocked?: boolean; blocked_amount?: number; grace_days?: number
 }
 export const useCustomerCredit = (customerId: string | null | undefined, enabled = true) => useQuery({
   queryKey: ['customer_credit', customerId],
