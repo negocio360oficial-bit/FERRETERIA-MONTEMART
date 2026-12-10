@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Building2, Home, Lock, Menu, Power, User, Wifi, WifiOff, X } from 'lucide-react'
+import { Building2, Home, Lock, LockOpen, Menu, Power, User, Wifi, WifiOff, X } from 'lucide-react'
 import { BrandLogo } from '@/components/BrandLogo'
 import { PANEL, tileEnabled } from './nav'
 import { useCompany } from '@/context/CompanyProvider'
 import { useAuth } from '@/auth/AuthProvider'
 import { supabase } from '@/lib/supabase'
-import { cx, Select, useConfirm } from '@/components/ui'
+import { cx, Select, useConfirm, useToast } from '@/components/ui'
+import { assertRpcOk, friendlyError } from '@/lib/errors'
 
 /** Título de la sección según la ruta (se toma de los botones del panel). */
 function sectionTitle(pathname: string) {
@@ -81,9 +82,35 @@ function MenuDrawer({ onClose }: { onClose: () => void }) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  const { company, companies, branch, selectBranch, selectCompany } = useCompany()
+  const { company, companies, branch, selectBranch, selectCompany, refresh } = useCompany()
   const { user, signOut } = useAuth()
   const confirm = useConfirm()
+  const toast = useToast()
+  const [lockBusy, setLockBusy] = useState(false)
+  const isSuper = company?.role_code === 'superadmin'
+
+  // Cierre/apertura del sistema: el servidor valida que sea superadministrador.
+  async function toggleLock() {
+    if (!company) return
+    const closing = !company.locked
+    const ok = await confirm(closing
+      ? { title: 'Cerrar sistema', danger: true, confirmText: 'Cerrar sistema',
+          message: 'Todos los demás usuarios perderán el acceso de inmediato (en menos de un minuto se les mostrará "Sistema cerrado"). Solo el superadministrador podrá seguir trabajando. ¿Desea continuar?' }
+      : { title: 'Abrir sistema', confirmText: 'Abrir sistema', message: 'Los usuarios podrán volver a ingresar y trabajar. ¿Desea continuar?' })
+    if (!ok) return
+    setLockBusy(true)
+    try {
+      const { data, error } = await supabase.rpc('set_system_lock', { p_company: company.company_id, p_locked: closing, p_message: null })
+      if (error) throw error
+      assertRpcOk(data)
+      await refresh()
+      toast.success(closing ? 'Sistema cerrado para los demás usuarios' : 'Sistema abierto')
+    } catch (e) {
+      toast.error(friendlyError(e))
+    } finally {
+      setLockBusy(false)
+    }
+  }
   const location = useLocation()
   const online = useOnline()
   const isHome = location.pathname === '/'
@@ -105,7 +132,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Home className="size-5" /> <span className="hidden sm:inline">Panel</span>
             </Link>
           )}
-          <Lock className="hidden size-7 shrink-0 text-red-400 drop-shadow md:block" />
+          {isSuper ? (
+            <button onClick={toggleLock} disabled={lockBusy}
+              className={cx('flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium disabled:opacity-60',
+                company?.locked ? 'bg-red-600 hover:bg-red-700' : 'hover:bg-white/15')}
+              title={company?.locked ? 'Sistema CERRADO para los demás usuarios. Clic para abrirlo.' : 'Sistema abierto. Clic para cerrarlo a los demás usuarios.'}
+              aria-label={company?.locked ? 'Abrir sistema' : 'Cerrar sistema'}>
+              {company?.locked ? <Lock className="size-6" /> : <LockOpen className="size-6 text-emerald-300" />}
+              <span className="hidden xl:inline">{company?.locked ? 'Sistema cerrado' : 'Sistema abierto'}</span>
+            </button>
+          ) : (
+            <Lock className="hidden size-7 shrink-0 text-red-400 drop-shadow md:block" />
+          )}
           <h1 className="min-w-0 flex-1 leading-tight sm:truncate">
             <span className="block truncate text-base font-light sm:inline sm:text-xl md:text-2xl">{sectionTitle(location.pathname)}</span>
             <span className="hidden text-white/60 sm:inline sm:text-xl md:text-2xl"> | </span>

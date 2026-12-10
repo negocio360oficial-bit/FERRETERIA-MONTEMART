@@ -26,12 +26,16 @@ export default function CortePage() {
   const sessions = useQuery({
     queryKey: ['cash_sessions', companyId, branch?.id],
     queryFn: async () => {
-      let q = supabase.from('cash_sessions').select('*, registers(code,name), profiles:user_id(full_name,email)').eq('company_id', companyId)
+      let q = supabase.from('cash_sessions').select('*, registers(code,name)').eq('company_id', companyId)
         .order('opened_at', { ascending: false }).limit(60)
       if (branch) q = q.eq('branch_id', branch.id)
       const { data, error } = await q
       if (error) throw error
-      return data as Array<CashSession & { profiles: { full_name: string; email: string } | null }>
+      // Los nombres de usuario se consultan aparte (no hay llave foránea turno → perfil).
+      const ids = [...new Set((data ?? []).map((s) => s.user_id as string))]
+      const { data: people } = ids.length ? await supabase.from('profiles').select('id,full_name,email').in('id', ids) : { data: [] }
+      const byId = new Map((people ?? []).map((p) => [p.id as string, p as { full_name: string; email: string }]))
+      return (data ?? []).map((s) => ({ ...s, profiles: byId.get(s.user_id as string) ?? null })) as Array<CashSession & { profiles: { full_name: string; email: string } | null }>
     },
   })
   const mine = sessions.data?.find((s) => s.status === 'abierto' && s.user_id === user?.id)

@@ -11,6 +11,7 @@ import LoginPage from '@/modules/auth/LoginPage'
 import ForgotPasswordPage from '@/modules/auth/ForgotPasswordPage'
 import ResetPasswordPage from '@/modules/auth/ResetPasswordPage'
 import CreateCompanyPage from '@/modules/onboarding/CreateCompanyPage'
+import SistemaCerradoPage from '@/modules/auth/SistemaCerradoPage'
 
 const DashboardPage = lazy(() => import('@/modules/dashboard/DashboardPage'))
 const EmpresaPage = lazy(() => import('@/modules/empresa/EmpresaPage'))
@@ -44,9 +45,10 @@ const InventarioFisicoPage = lazy(() => import('@/modules/inventario/InventarioF
 const guard = (perms: string[], el: ReactNode) => <RequirePerm perms={perms}>{el}</RequirePerm>
 
 function Private() {
-  const { loading, companies } = useCompany()
+  const { loading, companies, company } = useCompany()
   if (loading) return <Spinner label="Cargando su empresa…" />
   if (companies.length === 0) return <CreateCompanyPage />
+  if (company?.locked && company.role_code !== 'superadmin') return <SistemaCerradoPage message={company.lock_message} />
   return (
     <AppShell>
       <Suspense fallback={<Spinner />}>

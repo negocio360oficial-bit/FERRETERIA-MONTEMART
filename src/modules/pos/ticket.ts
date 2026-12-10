@@ -4,11 +4,11 @@ import { formatDateTime, formatMoney, type MoneySettings } from '@/lib/money'
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const qty = (n: number) => (Number.isInteger(Number(n)) ? String(Number(n)) : Number(n).toFixed(3).replace(/0+$/, ''))
 
-type Header = { company: Record<string, string | null>; branch: Record<string, string | null>; settings: Record<string, unknown> }
+export type Header = { company: Record<string, string | null>; branch: Record<string, string | null>; settings: Record<string, unknown> }
 
 async function loadHeader(companyId: string, branchId: string): Promise<Header> {
   const [c, b, s] = await Promise.all([
-    supabase.from('companies').select('name,legal_name,tax_id,address,phone').eq('id', companyId).single(),
+    supabase.from('companies').select('name,legal_name,tax_id,address,phone,logo_url').eq('id', companyId).single(),
     supabase.from('branches').select('name,address,phone').eq('id', branchId).single(),
     supabase.from('company_settings').select('ticket_header,ticket_footer,ticket_width_mm,fiscal_notes,timezone').eq('company_id', companyId).single(),
   ])
@@ -16,26 +16,36 @@ async function loadHeader(companyId: string, branchId: string): Promise<Header> 
   return { company: c.data ?? {}, branch: b.data ?? {}, settings: s.data ?? {} }
 }
 
+const STARS = '<div class="stars">********************************************************************</div>'
+const logoUrl = () => new URL('./brand/logo-ticket.svg', window.location.href).href
+
 function frame(h: Header, title: string, body: string) {
   const w = Number(h.settings.ticket_width_mm) === 58 ? 58 : 80
+  const addr = h.branch.address || h.company.address
+  const phone = h.branch.phone || h.company.phone
   const head = [
-    `<div class="c b big">${esc(h.company.name)}</div>`,
+    `<div class="c"><img class="logo" src="${esc(/^https?:\/\//.test(h.company.logo_url ?? '') ? h.company.logo_url : logoUrl())}" alt=""></div>`,
+    STARS,
+    `<div class="c">${esc(h.company.name)}</div>`,
     h.company.legal_name ? `<div class="c">${esc(h.company.legal_name)}</div>` : '',
     h.company.tax_id ? `<div class="c">RUC: ${esc(h.company.tax_id)}</div>` : '',
-    `<div class="c">${esc(h.branch.name)}</div>`,
-    h.branch.address || h.company.address ? `<div class="c">${esc(h.branch.address || h.company.address)}</div>` : '',
-    h.branch.phone || h.company.phone ? `<div class="c">Tel. ${esc(h.branch.phone || h.company.phone)}</div>` : '',
+    addr ? `<div class="c">${esc(addr)}</div>` : '',
+    phone ? `<div class="c">${esc(phone)}</div>` : '',
     h.settings.ticket_header ? `<div class="c pre">${esc(h.settings.ticket_header)}</div>` : '',
+    STARS,
   ].join('')
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
     @page { size: ${w}mm auto; margin: 2mm; }
     * { box-sizing: border-box; }
-    body { margin: 0; width: ${w - 4}mm; font: ${w === 58 ? 10 : 11}px/1.3 "Courier New", monospace; color: #000; }
-    .c { text-align: center; } .r { text-align: right; } .b { font-weight: bold; } .big { font-size: 1.3em; } .pre { white-space: pre-wrap; }
-    hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
-    table { width: 100%; border-collapse: collapse; } td { vertical-align: top; padding: 0; }
-    .tot td { padding-top: 1px; } .grand td { font-size: 1.25em; font-weight: bold; }
-  </style></head><body>${head}<hr>${body}</body></html>`
+    body { margin: 0; width: ${w - 4}mm; font: ${w === 58 ? 10 : 11}px/1.35 "Courier New", monospace; color: #000; text-transform: uppercase; }
+    .c { text-align: center; } .r { text-align: right; } .b { font-weight: bold; } .pre { white-space: pre-wrap; }
+    .logo { width: 78%; max-height: 28mm; object-fit: contain; margin: 0 auto 2px; display: block; }
+    .stars { overflow: hidden; white-space: nowrap; letter-spacing: 1px; margin: 2px 0; }
+    hr { border: 0; border-top: 1px dashed #000; margin: 3px 0; }
+    table { width: 100%; border-collapse: collapse; } td, th { vertical-align: top; padding: 0; font-weight: normal; }
+    .grand td { font-weight: bold; font-size: 1.1em; padding-top: 2px; }
+    .sign { margin-top: 12mm; border-top: 1px solid #000; text-align: center; padding-top: 2px; }
+  </style></head><body>${head}${body}</body></html>`
 }
 
 function printHtml(html: string) {
@@ -45,20 +55,61 @@ function printHtml(html: string) {
   document.body.appendChild(f)
   const doc = f.contentDocument!
   doc.open(); doc.write(html); doc.close()
-  setTimeout(() => {
+  const imgs = Array.from(doc.images)
+  const ready = Promise.all(imgs.map((i) => (i.complete ? Promise.resolve() : new Promise((r) => { i.onload = i.onerror = () => r(null) }))))
+  void Promise.race([ready, new Promise((r) => setTimeout(r, 1500))]).then(() => setTimeout(() => {
     f.contentWindow!.focus()
     f.contentWindow!.print()
     setTimeout(() => f.remove(), 2000)
-  }, 150)
+  }, 100))
 }
 
 type Item = { code: string; description: string; quantity: number; unit_price: number; discount_amount: number; line_total: number; unit_code: string }
 
 function itemsHtml(items: Item[], money: MoneySettings) {
-  return `<table>${items.map((i) => `
-    <tr><td colspan="2">${esc(i.description)}</td></tr>
-    <tr><td>${qty(i.quantity)} ${esc(i.unit_code)} x ${formatMoney(i.unit_price, money)}${Number(i.discount_amount) > 0 ? ` <br>desc. -${formatMoney(i.discount_amount, money)}` : ''}</td>
-        <td class="r">${formatMoney(i.line_total, money)}</td></tr>`).join('')}</table>`
+  return `<hr><table>
+    <tr><td colspan="3">NOMBRE DE ARTÍCULO</td></tr>
+    <tr><td>CANT</td><td class="r">|PRECIO UNIT|</td><td class="r">IMPORTE</td></tr></table><hr>
+    <table>${items.map((i) => `
+    <tr><td colspan="3">${esc(i.description)}</td></tr>
+    <tr><td class="r" style="width:22%">${qty(i.quantity)}</td><td class="r">${formatMoney(i.unit_price, money)}</td><td class="r">${formatMoney(Number(i.line_total) + Number(i.discount_amount), money)}</td></tr>
+    ${Number(i.discount_amount) > 0 ? `<tr><td></td><td class="r">DESC.</td><td class="r">-${formatMoney(i.discount_amount, money)}</td></tr>` : ''}`).join('')}</table><hr>`
+}
+
+
+/** HTML del ticket de venta (separado de la consulta para poder previsualizarlo). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function saleTicketHtml(h: Header, sale: any, cashier: { full_name?: string; email?: string } | null, money: MoneySettings, opts: { copy?: boolean } = {}) {
+  const tz = String(h.settings.timezone ?? 'America/Managua')
+  const items = [...(sale.sale_items as Item[] & { line_no: number }[])].sort((a, b) => a.line_no - b.line_no)
+  const pays = sale.sale_payments as Array<{ amount: number; reference: string | null; payment_methods: { name: string } | null }>
+  const pay = pays.map((p) => p.payment_methods?.name).filter(Boolean).join(' + ')
+  const nItems = items.reduce((s2, i) => s2 + Number(i.quantity), 0)
+  const body = `
+    ${opts.copy ? '<div class="c b">*** REIMPRESIÓN ***</div>' : ''}
+    ${sale.status === 'anulada' ? '<div class="c b">*** ANULADA ***</div>' : ''}
+    <div>${sale.doc_type === 'factura' ? 'FACTURA' : 'TICKET'} # ${esc(sale.number)}</div>
+    <div>CAJA # ${esc(sale.registers?.code)}</div>
+    <div>CAJERO: ${esc(cashier?.full_name || cashier?.email || '')}</div>
+    <div>FECHA: ${esc(formatDateTime(sale.created_at, tz))}</div>
+    <div>F. PAGO: ${esc(pay)}</div>
+    <div>CLIENTE: ${esc(sale.customer_name)}</div>
+    ${sale.customer_tax_id ? `<div>RUC/CÉD.: ${esc(sale.customer_tax_id)}</div>` : ''}
+    ${itemsHtml(items, money)}
+    <table>
+      ${Number(sale.discount_total) > 0 ? `<tr><td>DESCUENTO</td><td class="r">-${formatMoney(sale.discount_total, money)}</td></tr>` : ''}
+      <tr><td>SUBTOTAL</td><td class="r">${formatMoney(sale.subtotal, money)}</td></tr>
+      <tr><td>IVA</td><td class="r">${formatMoney(sale.tax_total, money)}</td></tr>
+      <tr class="grand"><td>TOTAL.........</td><td class="r">${formatMoney(sale.total, money)}</td></tr>
+      ${pays.map((p) => `<tr><td>${esc(p.payment_methods?.name)}${p.reference ? ` (${esc(p.reference)})` : ''}</td><td class="r">${formatMoney(p.amount, money)}</td></tr>`).join('')}
+      <tr><td>CAMBIO</td><td class="r">${formatMoney(sale.change_amount, money)}</td></tr>
+    </table>
+    <br><div>ARTÍCULOS VENDIDOS: ${qty(nItems)}</div><br>
+    ${STARS}${STARS}
+    ${h.settings.fiscal_notes ? `<div class="c pre">${esc(h.settings.fiscal_notes)}</div>` : ''}
+    <div class="c pre">${esc(h.settings.ticket_footer || 'GRACIAS POR SU COMPRA')}</div>
+    ${sale.doc_type === 'factura' ? '<div class="sign">FIRMA DEL CLIENTE</div>' : ''}`
+  return frame(h, `${sale.number}`, body)
 }
 
 /** Imprime (o reimprime) el ticket/factura de una venta con los datos guardados en el servidor. */
@@ -69,30 +120,8 @@ export async function printSale(saleId: string, money: MoneySettings, opts: { co
   if (error) throw error
   const h = await loadHeader(sale.company_id, sale.branch_id)
   const { data: cashier } = await supabase.from('profiles').select('full_name,email').eq('id', sale.user_id).maybeSingle()
-  const tz = String(h.settings.timezone ?? 'America/Managua')
-  const items = [...(sale.sale_items as Item[] & { line_no: number }[])].sort((a, b) => a.line_no - b.line_no)
-  const pays = sale.sale_payments as Array<{ amount: number; reference: string | null; payment_methods: { name: string } | null }>
-  const body = `
-    <div class="c b">${sale.doc_type === 'factura' ? 'FACTURA' : 'TICKET'} ${esc(sale.number)}</div>
-    ${opts.copy ? '<div class="c b">*** REIMPRESIÓN ***</div>' : ''}
-    ${sale.status === 'anulada' ? '<div class="c b">*** ANULADA ***</div>' : ''}
-    <div>Fecha: ${esc(formatDateTime(sale.created_at, tz))}</div>
-    <div>Caja: ${esc(sale.registers?.code)} · Cajero: ${esc(cashier?.full_name || cashier?.email || '')}</div>
-    <div>Cliente: ${esc(sale.customer_name)}${sale.customer_tax_id ? `<br>RUC/Céd.: ${esc(sale.customer_tax_id)}` : ''}</div>
-    <hr>${itemsHtml(items, money)}<hr>
-    <table class="tot">
-      <tr><td>Subtotal</td><td class="r">${formatMoney(sale.subtotal, money)}</td></tr>
-      ${Number(sale.discount_total) > 0 ? `<tr><td>Descuento</td><td class="r">-${formatMoney(sale.discount_total, money)}</td></tr>` : ''}
-      <tr><td>IVA</td><td class="r">${formatMoney(sale.tax_total, money)}</td></tr>
-      <tr class="grand"><td>TOTAL</td><td class="r">${formatMoney(sale.total, money)}</td></tr>
-      ${pays.map((p) => `<tr><td>${esc(p.payment_methods?.name)}${p.reference ? ` (${esc(p.reference)})` : ''}</td><td class="r">${formatMoney(p.amount, money)}</td></tr>`).join('')}
-      <tr><td>Cambio</td><td class="r">${formatMoney(sale.change_amount, money)}</td></tr>
-    </table>
-    <div>Artículos: ${qty(items.reduce((s, i) => s + Number(i.quantity), 0))}</div>
-    <hr>
-    ${h.settings.fiscal_notes ? `<div class="c pre">${esc(h.settings.fiscal_notes)}</div>` : ''}
-    ${h.settings.ticket_footer ? `<div class="c pre">${esc(h.settings.ticket_footer)}</div>` : ''}`
-  printHtml(frame(h, `${sale.number}`, body))
+  printHtml(saleTicketHtml(h, sale, cashier, money, opts))
+
 }
 
 export async function printQuotation(quotationId: string, money: MoneySettings) {
@@ -105,7 +134,7 @@ export async function printQuotation(quotationId: string, money: MoneySettings) 
     <div>Fecha: ${esc(formatDateTime(q.created_at, tz))}</div>
     <div>Válida hasta: ${esc(q.valid_until)}</div>
     <div>Cliente: ${esc(q.customer_name)}</div>
-    <hr>${itemsHtml(q.items as Item[], money)}<hr>
+    ${itemsHtml(q.items as Item[], money)}
     <table class="tot">
       <tr><td>Subtotal</td><td class="r">${formatMoney(q.subtotal, money)}</td></tr>
       ${Number(q.discount_total) > 0 ? `<tr><td>Descuento</td><td class="r">-${formatMoney(q.discount_total, money)}</td></tr>` : ''}

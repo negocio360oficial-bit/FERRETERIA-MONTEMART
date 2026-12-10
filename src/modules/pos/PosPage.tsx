@@ -599,14 +599,8 @@ function WaitingModal({ companyId, branchId, money, onClose, onPick }: {
   const list = useQuery({
     queryKey: ['suspended', branchId],
     queryFn: async () => {
-      const { data, error } = await supabase.from('suspended_sales').select('id,label,total,created_at,cart,profiles:user_id(full_name)')
-        .eq('company_id', companyId).eq('branch_id', branchId).order('created_at')
-      if (error) {
-        // Si no existe la relación con perfiles, se consulta sin ella.
-        const r = await supabase.from('suspended_sales').select('id,label,total,created_at,cart').eq('company_id', companyId).eq('branch_id', branchId).order('created_at')
-        if (r.error) throw r.error
-        return r.data as Array<{ id: string; label: string | null; total: number; created_at: string; cart: Cart }>
-      }
+      const { data, error } = await supabase.from('suspended_sales').select('id,label,total,created_at,cart').eq('company_id', companyId).eq('branch_id', branchId).order('created_at')
+      if (error) throw error
       return data as unknown as Array<{ id: string; label: string | null; total: number; created_at: string; cart: Cart }>
     },
   })

@@ -13,6 +13,9 @@ export type CompanyRef = {
   role_name: string
   default_branch_id: string | null
   branches: BranchRef[]
+  /** Sistema cerrado por el superadministrador (los demás usuarios pierden acceso). */
+  locked?: boolean
+  lock_message?: string | null
 }
 
 type CompanyState = {
@@ -53,6 +56,10 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
       if (error) throw error
       return (data ?? []) as CompanyRef[]
     },
+    // Se re-consulta periódicamente para que un cierre del sistema
+    // expulse a los usuarios conectados sin esperar a que recarguen.
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
   })
 
   const companies = useMemo(() => ctxQuery.data ?? [], [ctxQuery.data])
