@@ -19,6 +19,7 @@ export type SessionSummary = {
   cash_sales: number; entradas: number; salidas: number; devoluciones: number; expected_cash: number
   sales_count: number; sales_total: number; invoices_count: number; discounts: number; taxes: number; cost_total: number
   voided_count: number; returns_count: number; returns_total: number
+  abonos_count?: number; abonos_total?: number; abonos_cash?: number
 }
 export type PosProduct = {
   id: string; code: string; name: string; unit_code: string; allow_decimals: boolean; price: number | null; list1_price: number | null
@@ -131,3 +132,16 @@ export const KIND_LABEL: Record<string, string> = {
   efectivo: 'Efectivo', tarjeta_credito: 'Tarjeta de crédito', tarjeta_debito: 'Tarjeta de débito', transferencia: 'Transferencia',
   cheque: 'Cheque', credito: 'Crédito', otro: 'Otro',
 }
+
+export type CustomerCredit = {
+  credit_limit: number; credit_days: number; balance: number; available: number; overdue: number; open_count: number; oldest_due: string | null
+}
+export const useCustomerCredit = (customerId: string | null | undefined, enabled = true) => useQuery({
+  queryKey: ['customer_credit', customerId],
+  enabled: !!customerId && enabled,
+  queryFn: async () => {
+    const { data, error } = await supabase.rpc('customer_credit', { p_customer: customerId })
+    if (error) throw error
+    return data as CustomerCredit
+  },
+})

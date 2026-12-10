@@ -10,6 +10,10 @@ Antes de empezar:
 
 Trabaja en la rama `claude/fase-4-credito-finanzas`. Usa una migración nueva: `supabase/migrations/20261211000001_credito_finanzas.sql`. No edites migraciones ya aplicadas.
 
+Estado: los puntos 1 (venta a crédito) y 2 (abonos, estado de cuenta, morosos) ya están en producción
+(`20261211000001_credito_abonos.sql`, pruebas `05_credito_abonos.sql`). Continúa desde el punto 3 con una
+migración nueva (por ejemplo `20261212000001_compras.sql`) y pruebas `06_*.sql`.
+
 Implementa:
 1. Venta a crédito.
    - Habilitar la forma de pago `credito`. Hoy `create_sale` la rechaza; para cambiarlo, haz `create or replace` de la función en la migración nueva.

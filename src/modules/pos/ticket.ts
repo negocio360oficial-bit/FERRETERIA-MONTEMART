@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase'
-import { formatDateTime, formatMoney, type MoneySettings } from '@/lib/money'
+import { formatDate, formatDateTime, formatMoney, type MoneySettings } from '@/lib/money'
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const qty = (n: number) => (Number.isInteger(Number(n)) ? String(Number(n)) : Number(n).toFixed(3).replace(/0+$/, ''))
@@ -82,7 +82,9 @@ function itemsHtml(items: Item[], money: MoneySettings) {
 export function saleTicketHtml(h: Header, sale: any, cashier: { full_name?: string; email?: string } | null, money: MoneySettings, opts: { copy?: boolean } = {}) {
   const tz = String(h.settings.timezone ?? 'America/Managua')
   const items = [...(sale.sale_items as Item[] & { line_no: number }[])].sort((a, b) => a.line_no - b.line_no)
-  const pays = sale.sale_payments as Array<{ amount: number; reference: string | null; payment_methods: { name: string } | null }>
+  const pays = sale.sale_payments as Array<{ amount: number; reference: string | null; kind?: string; payment_methods: { name: string } | null }>
+  const credit = pays.some((p) => p.kind === 'credito')
+  const ar = (Array.isArray(sale.accounts_receivable) ? sale.accounts_receivable[0] : sale.accounts_receivable) as { due_date: string } | null | undefined
   const pay = pays.map((p) => p.payment_methods?.name).filter(Boolean).join(' + ')
   const nItems = items.reduce((s2, i) => s2 + Number(i.quantity), 0)
   const body = `
@@ -104,18 +106,19 @@ export function saleTicketHtml(h: Header, sale: any, cashier: { full_name?: stri
       ${pays.map((p) => `<tr><td>${esc(p.payment_methods?.name)}${p.reference ? ` (${esc(p.reference)})` : ''}</td><td class="r">${formatMoney(p.amount, money)}</td></tr>`).join('')}
       <tr><td>CAMBIO</td><td class="r">${formatMoney(sale.change_amount, money)}</td></tr>
     </table>
+    ${credit && ar?.due_date ? `<div class="b">VENCE EL CRÉDITO: ${esc(formatDate(ar.due_date))}</div>` : ''}
     <br><div>ARTÍCULOS VENDIDOS: ${qty(nItems)}</div><br>
     ${STARS}${STARS}
     ${h.settings.fiscal_notes ? `<div class="c pre">${esc(h.settings.fiscal_notes)}</div>` : ''}
     <div class="c pre">${esc(h.settings.ticket_footer || 'GRACIAS POR SU COMPRA')}</div>
-    ${sale.doc_type === 'factura' ? '<div class="sign">FIRMA DEL CLIENTE</div>' : ''}`
+    ${sale.doc_type === 'factura' || credit ? '<div class="sign">FIRMA DEL CLIENTE</div>' : ''}`
   return frame(h, `${sale.number}`, body)
 }
 
 /** Imprime (o reimprime) el ticket/factura de una venta con los datos guardados en el servidor. */
 export async function printSale(saleId: string, money: MoneySettings, opts: { copy?: boolean } = {}) {
   const { data: sale, error } = await supabase.from('sales')
-    .select('*, sale_items(*), sale_payments(amount, reference, kind, payment_methods(name)), registers(code)')
+    .select('*, sale_items(*), sale_payments(amount, reference, kind, payment_methods(name)), registers(code), accounts_receivable(due_date)')
     .eq('id', saleId).single()
   if (error) throw error
   const h = await loadHeader(sale.company_id, sale.branch_id)
@@ -164,6 +167,7 @@ export async function printCashCut(sessionId: string, money: MoneySettings) {
       ${row('Entradas de efectivo', sum.entradas)}
       ${row('Salidas de efectivo', -sum.salidas)}
       ${row('Devoluciones', -sum.devoluciones)}
+      ${Number(sum.abonos_cash ?? 0) > 0 ? row('Abonos de clientes (efectivo)', sum.abonos_cash) : ''}
       <tr class="grand"><td>Efectivo esperado</td><td class="r">${formatMoney(sum.expected_cash, money)}</td></tr>
       ${s.counted_cash != null ? row('Efectivo contado', s.counted_cash) + row('Diferencia', s.difference) : ''}
     </table><hr>
@@ -178,4 +182,36 @@ export async function printCashCut(sessionId: string, money: MoneySettings) {
     ${s.notes ? `<hr><div class="pre">${esc(s.notes)}</div>` : ''}
     <br><br><div class="c">_______________________<br>Firma</div>`
   printHtml(frame(h, `Corte ${s.number}`, body))
+}
+
+/** Recibo de abono de un cliente. */
+export async function printCustomerPayment(paymentId: string, money: MoneySettings, opts: { copy?: boolean } = {}) {
+  const { data: p, error } = await supabase.from('customer_payments')
+    .select('*, customers(name, tax_id), payment_methods(name), payment_allocations(amount, accounts_receivable(number, balance))')
+    .eq('id', paymentId).single()
+  if (error) throw error
+  const h = await loadHeader(p.company_id, p.branch_id)
+  const tz = String(h.settings.timezone ?? 'America/Managua')
+  const { data: u } = await supabase.from('profiles').select('full_name,email').eq('id', p.user_id).maybeSingle()
+  const { data: credit } = await supabase.rpc('customer_credit', { p_customer: p.customer_id })
+  const allocs = (p.payment_allocations ?? []) as Array<{ amount: number; accounts_receivable: { number: string } | null }>
+  const body = `
+    ${opts.copy ? '<div class="c b">*** REIMPRESIÓN ***</div>' : ''}
+    ${p.status === 'anulado' ? '<div class="c b">*** ANULADO ***</div>' : ''}
+    <div class="c b">RECIBO DE ABONO # ${esc(p.number)}</div>
+    <div>FECHA: ${esc(formatDateTime(p.created_at, tz))}</div>
+    <div>RECIBIÓ: ${esc(u?.full_name || u?.email || '')}</div>
+    <div>CLIENTE: ${esc(p.customers?.name)}</div>
+    ${p.customers?.tax_id ? `<div>RUC/CÉD.: ${esc(p.customers.tax_id)}</div>` : ''}
+    <div>F. PAGO: ${esc(p.payment_methods?.name)}${p.reference ? ` (${esc(p.reference)})` : ''}</div>
+    <hr><div class="b">APLICADO A</div><table>
+      ${allocs.map((a) => `<tr><td>${esc(a.accounts_receivable?.number)}</td><td class="r">${formatMoney(a.amount, money)}</td></tr>`).join('')}
+      <tr class="grand"><td>ABONO.........</td><td class="r">${formatMoney(p.amount, money)}</td></tr>
+      ${credit ? `<tr><td>SALDO ACTUAL</td><td class="r">${formatMoney(credit.balance, money)}</td></tr>` : ''}
+    </table>
+    ${p.notes ? `<div class="pre">${esc(p.notes)}</div>` : ''}
+    <br>${STARS}
+    <div class="c pre">${esc(h.settings.ticket_footer || 'GRACIAS POR SU PAGO')}</div>
+    <div class="sign">FIRMA DE QUIEN RECIBE</div>`
+  printHtml(frame(h, p.number, body))
 }

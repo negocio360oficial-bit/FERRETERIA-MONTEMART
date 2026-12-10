@@ -65,7 +65,7 @@ Hosting del frontend: GitHub Pages desde la raíz de `main` (sitio compilado com
 | 4 | Inventarios | Existencias por sucursal/bodega, entradas, salidas, ajustes, traslados, inventario físico, kardex, bajo stock, por vencer | 2 | **Hecho** |
 | 5 | Compras y proveedores | Proveedores, órdenes, compras, recepción parcial, cuentas por pagar, pagos | 2 (proveedores) / 4 | Proveedores hecho |
 | 6 | Ventas | Catálogo de ventas, detalle, devoluciones, anulaciones, cortes de caja | 3 | Pendiente |
-| 7 | Clientes | Catálogo, crédito, estado de cuenta, abonos, morosos | 4 | Pendiente |
+| 7 | Clientes | Catálogo, crédito, estado de cuenta, abonos, morosos | 4 | **Hecho** |
 | 8 | Facturación | Series y numeración, documentos emitidos, notas de crédito | 1 (series) / 5 | Series hecho |
 | 9 | Finanzas | Gastos, ingresos, flujo de efectivo, utilidad bruta/neta | 4 | Pendiente |
 | 10 | Empresa y sucursales | Empresa, sucursales, departamentos, cajas | 1 | **Hecho** |
@@ -125,7 +125,16 @@ erDiagram
 * **Imágenes:** bucket público `product-images` con ruta `<empresa>/<producto>-<marca>.webp`; solo `productos.editar` puede escribir. El navegador reduce la foto a 800 px y la guarda en WebP antes de subirla. `set_product_image` valida la ruta.
 * **Pruebas:** `supabase/tests/03_pos_caja.sql`.
 
-### 4.4 Fases siguientes (diseño)
+### 4.4 Fase 4 · módulo 1 (implementado · `supabase/migrations/20261211000001_credito_abonos.sql`)
+
+* **Venta a crédito**: forma de pago `CRE` (tipo `credito`). `create_sale` exige `pos.venta_credito`, cliente identificado y saldo + crédito ≤ límite (salvo `pos.credito_exceder_limite`; el intento queda en bitácora como `limite_credito_excedido`). Bloquea la fila del cliente para evitar carreras. Crea una fila en `accounts_receivable` con vencimiento = hoy (zona de la empresa) + `credit_days`.
+* **Abonos**: `register_customer_payment` (permiso `cxc.abonar`, número de serie `recibo`, idempotente por `client_request_id`). Se aplica a las cuentas más antiguas o a las indicadas (`payment_allocations`). El efectivo exige turno abierto y suma al efectivo esperado del corte (`abonos_cash` en `session_summary`). `void_customer_payment` (permiso nuevo `cxc.anular`) solo mientras el turno siga abierto; restituye saldos.
+* **Anulación / devolución**: anular una venta a crédito exige que no tenga abonos vigentes (la cuenta queda `anulada`). La devolución de una venta a crédito reduce primero la deuda (`sale_returns.credit_applied`) y solo el resto sale en efectivo.
+* **Invariante probado**: importe = saldo + abonos vigentes + devoluciones aplicadas. Cuentas, abonos y aplicaciones no se borran ni se editan fuera de las RPC.
+* **Consultas**: `customer_credit` (límite, saldo, disponible, vencido) y `receivables_overview` (cartera con antigüedad 1–30/31–60/61–90/+90).
+* Pantallas: Clientes con crédito (`/cxc`), estado de cuenta (`/cxc/:id`), catálogo de abonos (`/cxc/abonos`), cobro a crédito en el POS y aviso de crédito vencido en el panel.
+
+### 4.5 Fases siguientes (diseño)
 
 **Catálogo** — `product_categories` (árbol, `parent_id`), `product_brands`, `product_units` (código, nombre, decimales permitidos), `tax_rates` (nombre, tasa, tipo: IVA/exento/retención), `products` (código interno único por empresa, nombre, descripción, categoría, marca, unidad, impuesto, `cost` actual, stock mín/máx por defecto, `is_kit`, `tracks_lots`, `allow_generic_price`, estado, imagen en Storage), `product_barcodes` (varios códigos por producto, `UNIQUE(company_id, barcode)`), `price_lists` (hasta 5 por empresa: Público, Mayorista, Especial…), `product_prices` (producto × lista → precio, `UNIQUE`), `product_price_history` (llenada por trigger), `product_kit_items` (kit → componente × cantidad), `product_suppliers`.
 

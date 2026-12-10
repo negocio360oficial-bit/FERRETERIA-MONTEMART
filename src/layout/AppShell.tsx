@@ -17,6 +17,7 @@ function sectionTitle(pathname: string) {
     [/^\/inventario\/nuevo\/entrada/, 'Recepción de mercancía'], [/^\/inventario\/nuevo\/salida/, 'Salida de mercancía'],
     [/^\/inventario\/nuevo\/ajuste/, 'Ajuste de inventario'], [/^\/inventario\/nuevo\/traslado/, 'Traslados'],
     [/^\/inventario\/fisico/, 'Inventario físico'], [/^\/catalogos/, 'Catálogos de productos'],
+    [/^\/cxc\/abonos/, 'Catálogo de abonos'], [/^\/cxc\/.+/, 'Estado de cuenta'],
   ]
   const hit = special.find(([re]) => re.test(pathname))
   if (hit) return hit[1]

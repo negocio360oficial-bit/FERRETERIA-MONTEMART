@@ -41,6 +41,9 @@ const VentasPage = lazy(() => import('@/modules/ventas/VentasPage'))
 const CotizacionesPage = lazy(() => import('@/modules/ventas/CotizacionesPage'))
 const ClientesPage = lazy(() => import('@/modules/clientes/ClientesPage'))
 const InventarioFisicoPage = lazy(() => import('@/modules/inventario/InventarioFisicoPage'))
+const CarteraPage = lazy(() => import('@/modules/cxc/CarteraPage'))
+const EstadoCuentaPage = lazy(() => import('@/modules/cxc/EstadoCuentaPage'))
+const AbonosPage = lazy(() => import('@/modules/cxc/AbonosPage'))
 
 const guard = (perms: string[], el: ReactNode) => <RequirePerm perms={perms}>{el}</RequirePerm>
 
@@ -83,6 +86,9 @@ function Private() {
           <Route path="/ventas" element={guard(['ventas.ver', 'ventas.ver_todas'], <VentasPage />)} />
           <Route path="/cotizaciones" element={guard(['pos.cotizar'], <CotizacionesPage />)} />
           <Route path="/clientes" element={guard(['clientes.ver'], <ClientesPage />)} />
+          <Route path="/cxc" element={guard(['cxc.ver'], <CarteraPage />)} />
+          <Route path="/cxc/abonos" element={guard(['cxc.ver'], <AbonosPage />)} />
+          <Route path="/cxc/:id" element={guard(['cxc.ver'], <EstadoCuentaPage />)} />
           <Route path="/restablecer" element={<ResetPasswordPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

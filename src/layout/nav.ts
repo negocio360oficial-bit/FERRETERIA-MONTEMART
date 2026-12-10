@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 
 /** Fase del plan que ya está en producción. Los botones de fases posteriores se muestran deshabilitados. */
-export const CURRENT_PHASE = 3
+export const CURRENT_PHASE = 4
 
 export type Tile = {
   label: string
@@ -62,8 +62,8 @@ export const PANEL: PanelTab[] = [
       { label: 'Devoluciones', icon: RotateCcw, color: 'text-rose-600', to: '/ventas?devolver=1', perms: ['devoluciones.crear'], phase: 3 },
       { label: 'Reimpresión de tickets', icon: Printer, color: 'text-sky-600', to: '/ventas', perms: ['ventas.reimprimir'], phase: 3 },
       { label: 'Clientes', icon: Users, color: 'text-orange-500', to: '/clientes', perms: ['clientes.ver'], phase: 3 },
-      { label: 'Clientes con crédito', icon: HandCoins, color: 'text-emerald-700', perms: ['cxc.ver'], phase: 4 },
-      { label: 'Catálogo de abonos', icon: Wallet, color: 'text-amber-600', perms: ['cxc.ver', 'cxc.abonar'], phase: 4 },
+      { label: 'Clientes con crédito', icon: HandCoins, color: 'text-emerald-700', to: '/cxc', perms: ['cxc.ver'], phase: 4 },
+      { label: 'Catálogo de abonos', icon: Wallet, color: 'text-amber-600', to: '/cxc/abonos', perms: ['cxc.ver'], phase: 4 },
       { label: 'Productos vendidos', icon: BarChart3, color: 'text-amber-700', perms: ['reportes.ventas'], phase: 5 },
       { label: 'Ganancias de ventas', icon: TrendingUp, color: 'text-yellow-600', perms: ['reportes.ventas'], phase: 5 },
       { label: 'Catálogo de facturas', icon: ReceiptText, color: 'text-blue-500', perms: ['facturacion.ver'], phase: 5 },

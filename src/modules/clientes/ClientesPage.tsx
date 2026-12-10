@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { FileText, Plus } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useActiveCompany } from '@/context/CompanyProvider'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
@@ -21,6 +22,7 @@ export default function ClientesPage() {
   const [busy, setBusy] = useState(false)
   const list = useQuery({ queryKey: ['customers', companyId, t], queryFn: () => searchCustomers(companyId, t) })
   const admin = can('clientes.administrar')
+  const nav = useNavigate()
 
   async function save() {
     if (!edit) return
@@ -48,7 +50,9 @@ export default function ClientesPage() {
       <Card>
         <Input className="mb-3" placeholder="Buscar por nombre, código, RUC o teléfono…" value={t} onChange={(e) => setT(e.target.value)} />
         {list.isLoading ? <Spinner /> : list.error ? <ErrorBox error={friendlyError(list.error)} /> : (
-          <DataTable rows={list.data ?? []} rowKey={(c) => c.id} onRowClick={admin ? open : undefined} columns={[
+          <DataTable rows={list.data ?? []} rowKey={(c) => c.id} onRowClick={admin ? open : undefined}
+            actions={can('cxc.ver') ? (c) => !c.is_default && <Button variant="ghost" className="min-h-8! py-1!" icon={<FileText className="size-4" />} onClick={() => nav(`/cxc/${c.id}`)}>Estado de cuenta</Button> : undefined}
+            columns={[
             { key: 'c', header: 'Código', cell: (c) => c.code },
             { key: 'n', header: 'Nombre', cell: (c) => <b>{c.name}</b> },
             { key: 'r', header: 'RUC / cédula', cell: (c) => c.tax_id },

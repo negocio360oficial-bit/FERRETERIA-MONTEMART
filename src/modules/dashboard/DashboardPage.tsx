@@ -37,7 +37,7 @@ function TileButton({ t }: { t: Tile }) {
 
 // [etiqueta, clave en totals.by_kind o en totals]
 const SALES_LINES: Array<[string, string]> = [['(+) En efectivo', 'k:efectivo'], ['(+) Con tarjeta de crédito', 'k:tarjeta_credito'], ['(+) Con tarjeta de débito', 'k:tarjeta_debito'],
-  ['(+) Con cheque', 'k:cheque'], ['(+) Con transferencia', 'k:transferencia'], ['(+) Entradas extraordinarias', 'entradas'], ['(-) Todas las devoluciones', 'devoluciones'], ['(-) Salidas extraordinarias', 'salidas']]
+  ['(+) Con cheque', 'k:cheque'], ['(+) Con transferencia', 'k:transferencia'], ['(+) A crédito', 'k:credito'], ['(+) Abonos de clientes', 'abonos'], ['(+) Entradas extraordinarias', 'entradas'], ['(-) Todas las devoluciones', 'devoluciones'], ['(-) Salidas extraordinarias', 'salidas']]
 type Overview = { sessions: Array<{ id: string; number: number; register_code: string; user_name: string; opened_at: string; department: string | null }>; totals: Record<string, number> & { by_kind: Record<string, number> } }
 
 export default function DashboardPage() {
@@ -57,6 +57,15 @@ export default function DashboardPage() {
       const { data, error } = await supabase.rpc('inventory_alerts', { p_company: companyId, p_branch: branch?.id ?? null, p_days: 30 })
       if (error) throw error
       return data as { agotados: number; bajo_minimo: number; por_vencer: number; vencidos: number }
+    },
+  })
+  const overdue = useQuery({
+    queryKey: ['cartera', companyId, true],
+    enabled: can('cxc.ver'),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('receivables_overview', { p_company: companyId, p_only_overdue: true })
+      if (error) throw error
+      return (data ?? []) as Array<{ overdue: number }>
     },
   })
   const security = useQuery({
@@ -102,6 +111,7 @@ export default function DashboardPage() {
   if (a?.bajo_minimo) avisos.push({ text: `Se están agotando ${a.bajo_minimo} productos.`, to: '/inventario/existencias?f=bajo', tone: 'warn' })
   if (a?.por_vencer) avisos.push({ text: `Hay ${a.por_vencer} lotes por vencer en 30 días.`, to: '/lotes?f=por_vencer', tone: 'warn' })
   if (a?.vencidos) avisos.push({ text: `Hay ${a.vencidos} lotes caducados con existencia.`, to: '/lotes?f=vencidos', tone: 'warn' })
+  if (overdue.data?.length) avisos.push({ text: `${overdue.data.length} clientes con crédito vencido (${formatMoney(overdue.data.reduce((t, r) => t + Number(r.overdue), 0), money)}).`, to: '/cxc?f=morosos', tone: 'warn' })
   if (security.data) avisos.push({ text: `${security.data} intentos no autorizados en las últimas 24 h.`, to: '/bitacora?tipo=security', tone: 'warn' })
 
   function refresh() { void qc.invalidateQueries() }

@@ -32,6 +32,13 @@ export function formatMoney(value: number | string | null | undefined, s: MoneyS
   return `${n < 0 ? '-' : ''}${s.symbol}${abs}`
 }
 
+/** Fecha sin hora (YYYY-MM-DD → dd/mm/aaaa) sin desfase por zona horaria. */
+export function formatDate(d: string | null | undefined): string {
+  if (!d) return ''
+  const [y, m, day] = d.slice(0, 10).split('-')
+  return `${day}/${m}/${y}`
+}
+
 export function formatDateTime(iso: string | null | undefined, timeZone = 'America/Managua'): string {
   if (!iso) return ''
   return new Date(iso).toLocaleString('es-NI', { timeZone, dateStyle: 'short', timeStyle: 'short' })

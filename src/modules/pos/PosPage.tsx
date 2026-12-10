@@ -512,7 +512,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
 
       <PromptModal prompt={prompt} onClose={() => { setPrompt(null); focusSearch() }} />
       {paying && (
-        <PaymentModal companyId={companyId} total={totals.total} money={money}
+        <PaymentModal companyId={companyId} total={totals.total} money={money} customer={customer} canCredit={can('pos.venta_credito')}
           sale={{ lines: toServerLines(cart.lines), customer_id: customer?.is_default ? null : customer?.id ?? null, price_list_position: cart.list_position,
             doc_type: docType, quotation_id: cart.quotation_id ?? null, suspended_id: cart.suspended_id ?? null }}
           onClose={() => { setPaying(false); focusSearch() }} onPaid={onPaid} />

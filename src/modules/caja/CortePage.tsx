@@ -83,10 +83,11 @@ export default function CortePage() {
                 {row('Entradas', summary.data.entradas)}
                 {row('Salidas', -summary.data.salidas)}
                 {row('Devoluciones', -summary.data.devoluciones)}
+                {Number(summary.data.abonos_cash ?? 0) > 0 && row('Abonos de clientes (efectivo)', summary.data.abonos_cash)}
                 {row('Efectivo esperado', summary.data.expected_cash, true)}
                 <p className="mt-3 font-semibold">Por forma de pago</p>
                 {summary.data.methods.map((m) => <div key={m.method_id}>{row(m.name, m.amount)}</div>)}
-                <p className="mt-3 text-xs text-slate-500">{summary.data.sales_count} ventas · {formatMoney(summary.data.sales_total, money)} · {summary.data.voided_count} anuladas · {summary.data.returns_count} devoluciones</p>
+                <p className="mt-3 text-xs text-slate-500">{summary.data.sales_count} ventas · {formatMoney(summary.data.sales_total, money)} · {summary.data.voided_count} anuladas · {summary.data.returns_count} devoluciones{Number(summary.data.abonos_count ?? 0) > 0 && ` · ${summary.data.abonos_count} abonos (${formatMoney(summary.data.abonos_total ?? 0, money)})`}</p>
                 {current.status === 'cerrado' && <>{row('Contado', current.counted_cash)}{row('Diferencia', current.difference, true)}</>}
                 {canClose && (
                   <div className="mt-4 flex flex-col gap-2 border-t border-slate-200 pt-3">
