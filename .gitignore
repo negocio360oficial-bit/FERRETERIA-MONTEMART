@@ -29,3 +29,6 @@ dist-ssr
 !.env.example
 supabase/.temp
 dist-check
+
+# Videos de capacitación generados (pesados)
+videos-capacitacion/

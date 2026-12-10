@@ -45,6 +45,9 @@ const SALES_LINES: Array<[string, string]> = [['(+) En efectivo', 'k:efectivo'],
   ['(-) Gastos pagados de caja', 'gastos_caja'], ['(-) Pagos a proveedores', 'pagos_proveedores']]
 type Overview = { sessions: Array<{ id: string; number: number; register_code: string; user_name: string; opened_at: string; department: string | null }>; totals: Record<string, number> & { by_kind: Record<string, number> } }
 
+/** Eventos de seguridad que registran cambios autorizados (no denegaciones). */
+const ADMIN_SECURITY_ACTIONS = ['usuario_agregado', 'acceso_modificado', 'permisos_rol_modificados']
+
 export default function DashboardPage() {
   const { companyId, company, branch, can, money, timezone } = useActiveCompany()
   const nav = useNavigate()
@@ -80,6 +83,8 @@ export default function DashboardPage() {
       const since = new Date(Date.now() - 24 * 3600_000).toISOString()
       const { count, error } = await supabase.from('audit_logs').select('id', { count: 'exact', head: true })
         .eq('company_id', companyId).eq('event_type', 'security').gte('created_at', since)
+        // Cambios de acceso hechos por un administrador también son eventos de seguridad, pero no intentos denegados.
+        .not('action', 'in', `(${ADMIN_SECURITY_ACTIONS.join(',')})`)
       if (error) throw error
       return count ?? 0
     },

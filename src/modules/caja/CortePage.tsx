@@ -67,6 +67,8 @@ export default function CortePage() {
       await rpc('close_cash_session', { p_session: current.id, p_counted_cash: n, p_notes: notes, p_counted_usd: showUsd ? u : null })
       toast.success(`Turno ${current.number} cerrado`)
       await qc.invalidateQueries({ queryKey: ['cash_sessions'] }); await qc.invalidateQueries({ queryKey: ['my_session'] })
+      // El panel principal (cajas activas y ventas de turnos abiertos) debe dejar de mostrar el turno cerrado.
+      void qc.invalidateQueries({ queryKey: ['open_sessions'] }); void qc.invalidateQueries({ queryKey: ['dash_stats'] })
       printCashCut(current.id, money).catch(() => {})
       setCounted(''); setCountedUsd(''); setNotes('')
     } catch (e) { setErr(friendlyError(e)) } finally { setBusy(false) }
