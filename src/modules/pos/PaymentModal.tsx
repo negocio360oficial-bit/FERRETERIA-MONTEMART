@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { newUuid } from '@/lib/uuid'
 import { useActiveCompany } from '@/context/CompanyProvider'
 import { friendlyError } from '@/lib/errors'
@@ -29,6 +29,9 @@ export function PaymentModal({ companyId, total, money, sale, customer, canCredi
   const [amounts, setAmounts] = useState<Record<string, string>>({})
   const [refs, setRefs] = useState<Record<string, string>>({})
   const [err, setErr] = useState<string | null>(null)
+  // El mensaje está arriba del formulario: si el cajero bajó hasta el botón Cobrar, se lo mostramos.
+  const errRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (err) errRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [err])
   const [busy, setBusy] = useState(false)
   const list = (methods.data ?? []).filter((m) => m.status === 'activo' && (m.kind !== 'credito' || creditAllowed) && (m.currency !== 'USD' || !!rate))
   const creditMethod = list.find((m) => m.kind === 'credito')
@@ -76,7 +79,7 @@ export function PaymentModal({ companyId, total, money, sale, customer, canCredi
             {rateStale && <span className="block font-medium text-amber-700">El tipo de cambio no se ha actualizado hoy; avise al supervisor si cambió.</span>}
           </p>
         )}
-        <ErrorBox error={err} />
+        <div ref={errRef}><ErrorBox error={err} /></div>
         {creditMethod && credit.data && (
           <div className={`mt-3 grid grid-cols-2 gap-x-4 gap-y-1 rounded border p-2 text-sm sm:grid-cols-4 ${overLimit || Number(credit.data.overdue) > 0 ? 'border-amber-300 bg-amber-50' : 'border-sky-200 bg-sky-50'}`}>
             <span>Límite: <b>{formatMoney(credit.data.credit_limit, money)}</b></span>

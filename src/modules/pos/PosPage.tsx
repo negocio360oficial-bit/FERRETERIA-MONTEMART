@@ -366,6 +366,20 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
   }, [modalOpen, askGeneric, askQty, removeLine, askDiscount, askPrice, startPay, hits.length, cart.lines.length, can, text, current, sel])
 
   const img = productImageUrl(current?.image_url)
+  /** Cambia la lista de precios y recalcula el precio de lista de cada renglón (igual que lo hará el servidor al cobrar). */
+  const applyList = async (position: number, patch: Partial<Cart> = {}) => {
+    const items = cart.lines.filter((l) => l.product_id && !l.generic)
+    setCart((c) => ({ ...c, ...patch, list_position: position }))
+    if (position === cart.list_position || items.length === 0) return
+    try {
+      const codes = [...new Set(items.map((l) => l.code))]
+      const found = (await Promise.all(codes.map((code) => posProducts(companyId, branchId, code, position, 5)))).flat()
+      const price = new Map(found.filter((p) => p.price != null).map((p) => [p.id, Number(p.price)]))
+      setCart((c) => c.list_position !== position ? c
+        : { ...c, lines: c.lines.map((l) => l.product_id && !l.generic && price.has(l.product_id) ? { ...l, list_price: price.get(l.product_id)! } : l) })
+    } catch (e) { toast.error(friendlyError(e)) }
+  }
+
   const listName = lists.data?.find((l) => l.position === cart.list_position)?.name ?? `Lista ${cart.list_position}`
 
   return (
@@ -400,14 +414,14 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
             <span className="text-slate-500">Cliente:</span>
             <button className="font-bold text-sky-800 hover:underline" onClick={() => setCustOpen(true)}>{customer?.name ?? '…'}</button>
             {customer && !customer.is_default && (
-              <button className="text-slate-400 hover:text-red-600" aria-label="Quitar cliente" onClick={() => setCart((c) => ({ ...c, customer: null, list_position: 1 }))}><X className="size-4" /></button>
+              <button className="text-slate-400 hover:text-red-600" aria-label="Quitar cliente" onClick={() => void applyList(1, { customer: null })}><X className="size-4" /></button>
             )}
             {cart.quotation_id && <span className="rounded bg-amber-100 px-2 text-xs text-amber-800">Desde cotización</span>}
             <span className="ml-auto text-slate-500">Precio:</span>
             <select className="rounded border border-slate-300 px-1 py-0.5" value={cart.list_position}
               disabled={!can('pos.cambiar_precio')}
               title={can('pos.cambiar_precio') ? 'Lista de precios' : 'Requiere permiso para cambiar precios'}
-              onChange={(e) => setCart((c) => ({ ...c, list_position: Number(e.target.value) }))}>
+              onChange={(e) => void applyList(Number(e.target.value))}>
               {lists.data?.filter((l) => l.status === 'activo').map((l) => <option key={l.id} value={l.position}>{l.name}</option>)}
             </select>
           </div>
@@ -559,7 +573,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
       {custOpen && (
         <CustomerModal companyId={companyId} onClose={() => { setCustOpen(false); focusSearch() }}
           onPick={(c) => {
-            setCart((x) => ({ ...x, customer: c.is_default ? null : c, list_position: c.price_list_position || 1 }))
+            void applyList(c.price_list_position || 1, { customer: c.is_default ? null : c })
             if (c.price_list_position !== cart.list_position && c.price_list_position !== 1) toast.success(`Precios de ${lists.data?.find((l) => l.position === c.price_list_position)?.name ?? 'lista del cliente'}`)
             setCustOpen(false); focusSearch()
           }} />
