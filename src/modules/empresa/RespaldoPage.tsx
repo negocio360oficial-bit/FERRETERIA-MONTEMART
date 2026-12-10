@@ -67,7 +67,7 @@ export default function RespaldoPage() {
       <Card className="max-w-2xl">
         <div className="flex flex-col gap-3 text-sm">
           <p>Incluye productos, existencias, ventas, compras, clientes, proveedores, caja, finanzas, configuración y la bitácora. No incluye contraseñas ni datos de otras empresas.</p>
-          <p className="text-slate-600">Guarde el archivo en un lugar seguro (por ejemplo, una memoria USB y una carpeta en la nube). Supabase además mantiene sus copias automáticas del servidor.</p>
+          <p className="text-slate-600">Guarde el archivo en un lugar seguro (por ejemplo, una memoria USB y una carpeta en la nube). Supabase además mantiene sus copias automáticas del servidor. La restauración la realiza el técnico en un proyecto nuevo, con el procedimiento verificado de <code>docs/RESTAURACION.md</code>; nunca sobrescribe datos existentes.</p>
           <ErrorBox error={err} />
           <div><Button icon={<DatabaseBackup className="size-4" />} loading={busy} onClick={() => void run()}>Generar y descargar respaldo</Button></div>
           {progress && busy && (
