@@ -89,9 +89,14 @@ export default function CortePage() {
               : summary.isLoading ? <Spinner /> : summary.error ? <ErrorBox error={friendlyError(summary.error)} /> : summary.data && (
               <div className="text-sm">
                 <p className="mb-2 text-xs text-slate-500">Abierto {formatDateTime(current.opened_at, timezone)}{current.closed_at ? ` · cerrado ${formatDateTime(current.closed_at, timezone)}` : ''}</p>
-                {row('Fondo inicial', summary.data.opening_amount)}
                 {showUsd && <p className="font-semibold text-slate-600">Córdobas (C$)</p>}
-                {row(showUsd ? 'Ventas en efectivo C$ menos cambio' : 'Ventas en efectivo (neto)', summary.data.cash_sales)}
+                {row('Fondo inicial', summary.data.opening_amount)}
+                {showUsd && summary.data.change_given != null ? (
+                  <>
+                    {row('Ventas cobradas en córdobas', Number(summary.data.cash_sales) + Number(summary.data.change_given))}
+                    {row('Cambio entregado (en córdobas)', -Number(summary.data.change_given))}
+                  </>
+                ) : row('Ventas en efectivo (neto)', summary.data.cash_sales)}
                 {row('Entradas', summary.data.entradas)}
                 {row('Salidas', -summary.data.salidas)}
                 {row('Devoluciones', -summary.data.devoluciones)}

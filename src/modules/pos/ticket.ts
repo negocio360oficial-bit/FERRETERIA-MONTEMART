@@ -168,7 +168,9 @@ export async function printCashCut(sessionId: string, money: MoneySettings) {
     ${s.closed_at ? `<div>Cierre: ${esc(formatDateTime(s.closed_at, tz))}</div>` : '<div class="b">TURNO ABIERTO (corte parcial)</div>'}
     <hr><table>
       ${row('Fondo inicial', sum.opening_amount)}
-      ${row('Ventas en efectivo (neto)', sum.cash_sales)}
+      ${hasUsd && sum.change_given != null
+        ? row('Ventas cobradas en C$', Number(sum.cash_sales) + Number(sum.change_given)) + row('Cambio entregado', -sum.change_given)
+        : row('Ventas en efectivo (neto)', sum.cash_sales)}
       ${row('Entradas de efectivo', sum.entradas)}
       ${row('Salidas de efectivo', -sum.salidas)}
       ${row('Devoluciones', -sum.devoluciones)}

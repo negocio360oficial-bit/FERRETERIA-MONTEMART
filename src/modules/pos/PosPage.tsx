@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { newUuid } from '@/lib/uuid'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -28,7 +29,7 @@ import { ApartadoModal } from '@/modules/apartados/ApartadoModal'
 type Prompt = { title: string; label: string; value: string; onOk: (v: string) => string | null | void; decimals?: boolean }
 type LastSale = { id: string; number: string; total: number; paid: number; change: number }
 
-const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()))
+const newKey = () => newUuid()
 const num = (s: string) => Number(s.replace(',', '.'))
 
 export default function PosPage() {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { newUuid } from '@/lib/uuid'
 import { useQueryClient } from '@tanstack/react-query'
 import { Ban, Plus, Tags } from 'lucide-react'
 import { useActiveCompany } from '@/context/CompanyProvider'
@@ -79,7 +80,7 @@ function EntryModal({ kind, categories, onClose }: { kind: FinKind; categories: 
   const toast = useToast()
   const methods = usePaymentMethods(companyId)
   const suppliers = useSuppliers(companyId, kind === 'gasto')
-  const [requestId] = useState(() => crypto.randomUUID())
+  const [requestId] = useState(() => newUuid())
   const [category, setCategory] = useState('')
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(todayIn(timezone))

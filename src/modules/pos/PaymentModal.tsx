@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { newUuid } from '@/lib/uuid'
 import { useActiveCompany } from '@/context/CompanyProvider'
 import { friendlyError } from '@/lib/errors'
 import { addMoney, formatMoney, roundMoney, type MoneySettings } from '@/lib/money'
@@ -24,7 +25,7 @@ export function PaymentModal({ companyId, total, money, sale, customer, canCredi
   const { timezone } = useActiveCompany()
   const [now] = useState(() => new Date())
   const rateStale = rateIsStale(settings?.usd_rate_updated_at, timezone, now)
-  const [requestId] = useState(() => crypto.randomUUID())
+  const [requestId] = useState(() => newUuid())
   const [amounts, setAmounts] = useState<Record<string, string>>({})
   const [refs, setRefs] = useState<Record<string, string>>({})
   const [err, setErr] = useState<string | null>(null)

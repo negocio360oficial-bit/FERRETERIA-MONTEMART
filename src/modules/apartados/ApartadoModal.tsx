@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { newUuid } from '@/lib/uuid'
 import { friendlyError } from '@/lib/errors'
 import { addMoney, formatMoney, roundMoney, type MoneySettings } from '@/lib/money'
 import { Button, ErrorBox, Field, Input, Modal, Spinner, Textarea } from '@/components/ui'
@@ -16,7 +17,7 @@ export function ApartadoModal({ companyId, total, money, customer, lines, listPo
   onClose: () => void; onDone: (r: Result) => void
 }) {
   const methods = usePaymentMethods(companyId)
-  const [requestId] = useState(() => crypto.randomUUID())
+  const [requestId] = useState(() => newUuid())
   const [amounts, setAmounts] = useState<Record<string, string>>({})
   const [refs, setRefs] = useState<Record<string, string>>({})
   const [days, setDays] = useState('30')

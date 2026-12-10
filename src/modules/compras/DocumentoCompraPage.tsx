@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { newUuid } from '@/lib/uuid'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Trash2 } from 'lucide-react'
@@ -51,7 +52,7 @@ export default function DocumentoCompraPage({ mode }: { mode: 'orden' | 'compra'
   const [lines, setLines] = useState<Line[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+  const [requestId, setRequestId] = useState(() => newUuid())
 
   useEffect(() => { if (!warehouse && whs.data && !orderId) setWarehouse(pickWarehouse(whs.data, branch?.id)?.id ?? '') }, [whs.data, warehouse, branch?.id, orderId])
   useEffect(() => {
@@ -121,7 +122,7 @@ export default function DocumentoCompraPage({ mode }: { mode: 'orden' | 'compra'
           p_po: { ...base, expected_date: expected || null, lines: lines.map((l) => ({ product_id: l.product_id, quantity: num(l.quantity), unit_cost: num(l.unit_cost) })) },
         })
       toast.success(`${isCompra ? 'Compra' : 'Orden de compra'} ${r.number} registrada`)
-      setRequestId(crypto.randomUUID())
+      setRequestId(newUuid())
       for (const k of ['purchases', 'purchase_orders', 'payables', 'supplier_payables', 'supplier_payments', 'products', 'product_search']) void qc.invalidateQueries({ queryKey: [k] })
       nav(isCompra ? `/compras?doc=${r.id}` : '/compras/ordenes')
     } catch (e) { setErr(friendlyError(e)) } finally { setSaving(false) }

@@ -171,12 +171,13 @@ Pantallas: `/compras`, `/compras/nueva`, `/compras/ordenes`, `/cxp`, `/cxp/:id`,
 
 Pantallas: `/reportes` (centro), `/reportes/productos`, `/reportes/ganancias`, `/reportes/resultados`, `/reportes/inventario`, `/facturas` (facturas y notas de devolución, reimpresión), `/etiquetas` (Code 128 en rollo 50×25 / 38×25 mm u hoja carta de 30), `/respaldo` (JSON descargable). El panel muestra la venta diaria de 30 días y los más vendidos a quien tiene `reportes.ventas`.
 
-### 4.7 Fase 6 · verificación de producción (en curso)
+### 4.7 Fase 6 · verificación de producción
 
 * **Concurrencia** (`supabase/tests/11_concurrencia.sh`, sesiones paralelas reales): 12 cajeros venden a la vez el último artículo (solo una venta, existencia 0, un movimiento de kárdex); 180 ventas paralelas sin números duplicados ni huecos; reintentos simultáneos con el mismo `client_request_id` crean una sola venta; doble cierre de turno y doble apertura de caja; ventas a crédito simultáneas que exceden el límite; abonos simultáneos por el saldo total (nunca negativo).
 * **Rendimiento** (`20261217000001_rendimiento.sql`): `auth.uid()` en subconsulta en 6 políticas RLS (misma lógica, `alter policy`) e índices para las 76 claves foráneas que señalaba el linter de Supabase.
 * **Respaldo y restauración verificada** (`scripts/restaurar-respaldo.mjs`, `docs/RESTAURACION.md`, prueba `12_respaldo_restauracion.sh`): el respaldo generado con las RPC de la pantalla se restaura en una base nueva en una sola transacción, sin sobrescribir, y las 56 tablas quedan idénticas; los archivos manipulados se rechazan.
-* Pendiente: pruebas E2E en navegador con backend local (requiere PostgREST o Docker en el entorno), protección de contraseñas filtradas en Supabase Auth (ajuste del panel) y migración de datos desde Akasia (se necesitan los archivos exportados).
+* **Pruebas E2E en navegador** (`e2e/`, `npm run test:e2e`): base PostgreSQL local nueva (`erp_e2e`, con todas las migraciones y datos ficticios de `e2e/seed.sql`), PostgREST local y la aplicación compilada en Chromium (Playwright). El navegador no puede salir a ningún otro servidor (se verifica), así que **nunca toca datos del cliente**. 25 comprobaciones: inicio de sesión (contraseña errónea rechazada), apertura de caja en C$ y US$, no vender sin existencia, IVA opcional por venta, cobro en dólares con cambio en córdobas, baja de existencia, crédito bloqueado por facturas vencidas (y registrado en bitácora), cajero sin acceso a configuración, corte en dos monedas cuadrado y cambios de configuración del dueño. Encontró y corrigió un error real: `crypto.randomUUID` no existe en navegadores antiguos ni en páginas sin HTTPS (`src/lib/uuid.ts`).
+* **Decisiones del cliente (dic. 2026)**: IVA opcional por venta (`tax_mode`); cobro en córdobas y dólares con tipo de cambio del día y cambio siempre en córdobas, corte separado por moneda (`20261218000001_moneda_iva_credito.sql`); crédito con plazo, límite, bloqueo por vencidos y días de gracia configurables; no se vende sin existencia; sin dominio propio; sin migración desde Akasia; protección de contraseñas filtradas descartada; las pruebas en el local las hace el cliente.
 
 ### 4.8 Diseño original (referencia)
 
@@ -273,7 +274,7 @@ Pantallas: `/reportes` (centro), `/reportes/productos`, `/reportes/ganancias`, `
 | **3 · POS y caja** ✅ | Turnos, POS con escáner y atajos, carrito, cobro mixto, crédito, espera, cotizaciones, tickets 80/58 mm, catálogo de ventas, devoluciones, anulaciones, cortes | Pruebas 1, 2, 5, 6, 7, 13 de la lista obligatoria |
 | **4 · Clientes y finanzas** ✅ | Clientes, crédito y límites, CxC, abonos, estados de cuenta, morosos, compras/recepciones, CxP, gastos, ingresos, flujo de efectivo | Pruebas 3, 4 |
 | **5 · Administración y reportes** ✅ | Dashboard con gráficos, centro de reportes, exportación Excel/CSV/PDF, documentos emitidos, utilidad bruta/neta | Prueba 14 |
-| **6 · Pruebas y producción** (en curso) | Pruebas E2E (Playwright), concurrencia, responsive, impresión, revisión de seguridad (advisors de Supabase), respaldo y restauración verificada, migración de datos desde Akasia | Lista completa de 15 pruebas |
+| **6 · Pruebas y producción** (completada) | Pruebas E2E (Playwright), concurrencia, responsive, impresión, revisión de seguridad (advisors de Supabase), respaldo y restauración verificada, migración de datos desde Akasia | Lista completa de 15 pruebas |
 
 ---
 

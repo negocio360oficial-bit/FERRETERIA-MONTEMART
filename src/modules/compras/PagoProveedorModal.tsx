@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { newUuid } from '@/lib/uuid'
 import { useQueryClient } from '@tanstack/react-query'
 import { useActiveCompany } from '@/context/CompanyProvider'
 import { friendlyError } from '@/lib/errors'
@@ -16,7 +17,7 @@ export function PagoProveedorModal({ supplier, onClose, onDone }: {
   const toast = useToast()
   const methods = usePaymentMethods(companyId)
   const payables = useSupplierPayables(supplier.id, false)
-  const [requestId] = useState(() => crypto.randomUUID())
+  const [requestId] = useState(() => newUuid())
   const [methodId, setMethodId] = useState('')
   const [amount, setAmount] = useState('')
   const [reference, setReference] = useState('')

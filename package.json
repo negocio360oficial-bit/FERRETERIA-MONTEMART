@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:db": "bash supabase/tests/run_local.sh",
+    "test:e2e": "bash e2e/run_local.sh",
     "check:build": "tsc -b && vite build --outDir dist-check --emptyOutDir"
   },
   "dependencies": {

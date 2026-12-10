@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { newUuid } from '@/lib/uuid'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Ban, Printer, RotateCcw, Search } from 'lucide-react'
@@ -65,7 +66,7 @@ export function SaleDetail({ id, onClose }: { id: string; onClose: () => void })
   const [restock, setRestock] = useState(true)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [reqId] = useState(() => crypto.randomUUID())
+  const [reqId] = useState(() => newUuid())
   const d = useQuery({
     queryKey: ['sale', id],
     queryFn: async () => {

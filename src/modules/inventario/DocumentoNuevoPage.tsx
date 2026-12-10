@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { newUuid } from '@/lib/uuid'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Trash2 } from 'lucide-react'
@@ -31,7 +32,7 @@ export default function DocumentoNuevoPage() {
   const [lines, setLines] = useState<Line[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+  const [requestId, setRequestId] = useState(() => newUuid())
   const seeCosts = can('productos.ver_costos')
 
   const valid = type in DOC_TYPES
@@ -78,7 +79,7 @@ export default function DocumentoNuevoPage() {
       toast.success(`${meta.short} ${r.number as string} aplicada`)
       await qc.invalidateQueries({ queryKey: ['products', companyId] })
       await qc.invalidateQueries({ queryKey: ['inv_docs', companyId] })
-      setRequestId(crypto.randomUUID())
+      setRequestId(newUuid())
       nav(`/inventario/documentos?doc=${r.id as string}`)
     } catch (e) {
       setErr(friendlyError(e))

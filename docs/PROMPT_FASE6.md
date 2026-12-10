@@ -32,3 +32,10 @@ Implementa y verifica:
 
 Criterio de terminado: la lista completa de 15 pruebas obligatorias pasa y queda documentada.
 Verificar antes de commit: `npx tsc -b && npm test && npm run build` y `npm run test:db`.
+
+## Estado (dic. 2026)
+
+- Hecho: 1 (E2E en navegador, `npm run test:e2e`, base y PostgREST locales con datos ficticios),
+  2 (concurrencia), 4 (advisors e índices), 5 (restauración verificada). Ver `docs/ARQUITECTURA.md` §4.7.
+- Descartado por el cliente: protección de contraseñas filtradas (punto 4) y migración desde Akasia (punto 6).
+- A cargo del cliente: pruebas en el local con tableta e impresoras reales (punto 3).
