@@ -34,14 +34,14 @@ select pg_temp.ok(public.import_products(pg_temp.kid('co'), $j$[
  {"code":"DEST-PH2","name":"Destornillador Phillips #2","category":"Herramientas","brand":"Truper","unit":"UND","cost":45,"price1":85,"price2":75,"min_stock":10,"initial_stock":40},
  {"code":"ALIC-8","name":"Alicate universal 8 pulgadas","category":"Herramientas","brand":"Stanley","unit":"UND","cost":180,"price1":295,"price2":270,"min_stock":4,"initial_stock":12},
  {"code":"CINTA-5M","name":"Cinta métrica 5 metros","category":"Herramientas","brand":"Stanley","unit":"UND","cost":95,"price1":165,"price2":150,"min_stock":6,"initial_stock":18},
- {"code":"TALAD-12","name":"Taladro percutor 1/2 pulgada 650 W","category":"Herramientas eléctricas","brand":"Black+Decker","unit":"UND","cost":1850,"price1":2650,"price2":2490,"min_stock":2,"initial_stock":5},
+ {"code":"TALAD-12","name":"Taladro percutor 1/2 pulgada 650 W","category":"Herramientas eléctricas","brand":"Black+Decker","unit":"UND","cost":1620,"price1":2650,"price2":2490,"min_stock":2,"initial_stock":5},
  {"code":"ESMER-4","name":"Esmeriladora angular 4 1/2 pulgadas","category":"Herramientas eléctricas","brand":"Black+Decker","unit":"UND","cost":1450,"price1":2150,"price2":1990,"min_stock":2,"initial_stock":3},
  {"code":"CLAVO-2","name":"Clavo de acero 2 pulgadas (libra)","category":"Fijaciones","brand":"","unit":"LB","cost":28,"price1":45,"price2":40,"price3":38,"min_stock":20,"initial_stock":150},
  {"code":"CLAVO-3","name":"Clavo de acero 3 pulgadas (libra)","category":"Fijaciones","brand":"","unit":"LB","cost":28,"price1":45,"price2":40,"price3":38,"min_stock":20,"initial_stock":8},
  {"code":"TORN-15","name":"Tornillo gypsum 1 1/2 pulgadas (cien)","category":"Fijaciones","brand":"","unit":"UND","cost":55,"price1":95,"price2":85,"min_stock":10,"initial_stock":60},
  {"code":"TACO-8","name":"Taco plástico 5/16 (cien)","category":"Fijaciones","brand":"Fischer","unit":"UND","cost":40,"price1":70,"price2":62,"min_stock":10,"initial_stock":35},
- {"code":"CEM-42","name":"Cemento gris bolsa 42.5 kg","category":"Construcción","brand":"Canal","unit":"UND","cost":265,"price1":315,"price2":300,"price3":295,"min_stock":30,"initial_stock":120},
- {"code":"VAR-38","name":"Varilla corrugada 3/8 x 6 m","category":"Construcción","brand":"","unit":"UND","cost":145,"price1":185,"price2":175,"price3":170,"min_stock":50,"initial_stock":200},
+ {"code":"CEM-42","name":"Cemento gris bolsa 42.5 kg","category":"Construcción","brand":"Canal","unit":"UND","cost":228,"price1":315,"price2":300,"price3":295,"min_stock":30,"initial_stock":120},
+ {"code":"VAR-38","name":"Varilla corrugada 3/8 x 6 m","category":"Construcción","brand":"","unit":"UND","cost":118,"price1":185,"price2":175,"price3":170,"min_stock":50,"initial_stock":200},
  {"code":"ARENA-M3","name":"Arena de río (metro cúbico)","category":"Construcción","brand":"","unit":"UND","cost":650,"price1":900,"price2":850,"min_stock":2,"initial_stock":10},
  {"code":"PINT-BL-G","name":"Pintura de aceite blanca galón","category":"Pinturas","brand":"Protecto","unit":"UND","cost":520,"price1":745,"price2":700,"min_stock":6,"initial_stock":20},
  {"code":"PINT-AZ-G","name":"Pintura de agua azul galón","category":"Pinturas","brand":"Protecto","unit":"UND","cost":380,"price1":560,"price2":530,"min_stock":6,"initial_stock":4},
@@ -74,7 +74,7 @@ select pg_temp.ok(public.create_purchase(pg_temp.kid('co'), jsonb_build_object(
 select pg_temp.ok(public.create_purchase(pg_temp.kid('co'), jsonb_build_object(
   'supplier_id', (select id from public.suppliers where company_id = pg_temp.kid('co') and code = 'PROV03'),
   'warehouse_id', pg_temp.kid('wh'), 'supplier_invoice', 'R-3310', 'payment_type', 'contado', 'payment', jsonb_build_object('method_id', pg_temp.pm('TRF'), 'reference', 'BAC-551030'),
-  'lines', jsonb_build_array(jsonb_build_object('product_id', pg_temp.prod('CEM-42'), 'quantity', 40, 'unit_cost', 262)))));
+  'lines', jsonb_build_array(jsonb_build_object('product_id', pg_temp.prod('CEM-42'), 'quantity', 40, 'unit_cost', 226)))));
 
 -- Ventas del día hechas por la cajera en la Caja 1 (el turno queda abierto)
 select set_config('request.jwt.claim.sub', 'd1d00000-0000-0000-0000-000000000002', false);
