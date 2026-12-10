@@ -7,7 +7,7 @@ const label = (ui, l) => ui.page.getByLabel(l, { exact: true })
 const btn = (ui, name, exact = true) => ui.page.getByRole('button', { name, exact })
 const dlg = (ui) => ui.page.getByRole('dialog')
 const esc = async (ui) => { while (await dlg(ui).count()) { await ui.page.keyboard.press('Escape'); await ui.sleep(500) } }
-const panel = async (ui) => { await esc(ui); await ui.click(ui.page.getByRole('link', { name: 'Panel' })); await ui.page.getByText('Cajas activas').waitFor() }
+const panel = async (ui) => { await esc(ui); if (!(await ui.page.getByText('Cajas activas').count())) await ui.click(ui.page.getByRole('link', { name: 'Panel' })); await ui.page.getByText('Cajas activas').waitFor() }
 const abrir = async (ui, pestaña, boton) => { await panel(ui); await ui.click(tab(ui, pestaña)); await ui.click(tile(ui, boton)); await ui.sleep(700) }
 const row = (ui, text) => ui.page.getByRole('row').filter({ hasText: text }).first()
 
