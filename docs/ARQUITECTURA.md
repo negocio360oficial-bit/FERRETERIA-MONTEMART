@@ -171,7 +171,14 @@ Pantallas: `/compras`, `/compras/nueva`, `/compras/ordenes`, `/cxp`, `/cxp/:id`,
 
 Pantallas: `/reportes` (centro), `/reportes/productos`, `/reportes/ganancias`, `/reportes/resultados`, `/reportes/inventario`, `/facturas` (facturas y notas de devolución, reimpresión), `/etiquetas` (Code 128 en rollo 50×25 / 38×25 mm u hoja carta de 30), `/respaldo` (JSON descargable). El panel muestra la venta diaria de 30 días y los más vendidos a quien tiene `reportes.ventas`.
 
-### 4.7 Diseño original (referencia)
+### 4.7 Fase 6 · verificación de producción (en curso)
+
+* **Concurrencia** (`supabase/tests/11_concurrencia.sh`, sesiones paralelas reales): 12 cajeros venden a la vez el último artículo (solo una venta, existencia 0, un movimiento de kárdex); 180 ventas paralelas sin números duplicados ni huecos; reintentos simultáneos con el mismo `client_request_id` crean una sola venta; doble cierre de turno y doble apertura de caja; ventas a crédito simultáneas que exceden el límite; abonos simultáneos por el saldo total (nunca negativo).
+* **Rendimiento** (`20261217000001_rendimiento.sql`): `auth.uid()` en subconsulta en 6 políticas RLS (misma lógica, `alter policy`) e índices para las 76 claves foráneas que señalaba el linter de Supabase.
+* **Respaldo y restauración verificada** (`scripts/restaurar-respaldo.mjs`, `docs/RESTAURACION.md`, prueba `12_respaldo_restauracion.sh`): el respaldo generado con las RPC de la pantalla se restaura en una base nueva en una sola transacción, sin sobrescribir, y las 56 tablas quedan idénticas; los archivos manipulados se rechazan.
+* Pendiente: pruebas E2E en navegador con backend local (requiere PostgREST o Docker en el entorno), protección de contraseñas filtradas en Supabase Auth (ajuste del panel) y migración de datos desde Akasia (se necesitan los archivos exportados).
+
+### 4.8 Diseño original (referencia)
 
 **Catálogo** — `product_categories` (árbol, `parent_id`), `product_brands`, `product_units` (código, nombre, decimales permitidos), `tax_rates` (nombre, tasa, tipo: IVA/exento/retención), `products` (código interno único por empresa, nombre, descripción, categoría, marca, unidad, impuesto, `cost` actual, stock mín/máx por defecto, `is_kit`, `tracks_lots`, `allow_generic_price`, estado, imagen en Storage), `product_barcodes` (varios códigos por producto, `UNIQUE(company_id, barcode)`), `price_lists` (hasta 5 por empresa: Público, Mayorista, Especial…), `product_prices` (producto × lista → precio, `UNIQUE`), `product_price_history` (llenada por trigger), `product_kit_items` (kit → componente × cantidad), `product_suppliers`.
 
@@ -266,7 +273,7 @@ Pantallas: `/reportes` (centro), `/reportes/productos`, `/reportes/ganancias`, `
 | **3 · POS y caja** ✅ | Turnos, POS con escáner y atajos, carrito, cobro mixto, crédito, espera, cotizaciones, tickets 80/58 mm, catálogo de ventas, devoluciones, anulaciones, cortes | Pruebas 1, 2, 5, 6, 7, 13 de la lista obligatoria |
 | **4 · Clientes y finanzas** ✅ | Clientes, crédito y límites, CxC, abonos, estados de cuenta, morosos, compras/recepciones, CxP, gastos, ingresos, flujo de efectivo | Pruebas 3, 4 |
 | **5 · Administración y reportes** ✅ | Dashboard con gráficos, centro de reportes, exportación Excel/CSV/PDF, documentos emitidos, utilidad bruta/neta | Prueba 14 |
-| **6 · Pruebas y producción** | Pruebas E2E (Playwright), concurrencia, responsive, impresión, revisión de seguridad (advisors de Supabase), respaldo y restauración verificada, migración de datos desde Akasia | Lista completa de 15 pruebas |
+| **6 · Pruebas y producción** (en curso) | Pruebas E2E (Playwright), concurrencia, responsive, impresión, revisión de seguridad (advisors de Supabase), respaldo y restauración verificada, migración de datos desde Akasia | Lista completa de 15 pruebas |
 
 ---
 

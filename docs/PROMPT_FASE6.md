@@ -10,6 +10,7 @@ Ver docs/ARQUITECTURA.md §4.6.
 
 Antes de empezar:
 - Lee CLAUDE.md, docs/ARQUITECTURA.md (secciones 4, 5, 6, 7 y 8) y README.md.
+- Avance: concurrencia, rendimiento y restauración verificada ya están hechos (§4.7).
 - Trabaja en la rama `claude/fase-6-produccion`. Migraciones nuevas con fecha posterior a `20261216000001`.
 
 Implementa y verifica:
