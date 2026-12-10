@@ -55,7 +55,7 @@ export default function VentasPage() {
   )
 }
 
-function SaleDetail({ id, onClose }: { id: string; onClose: () => void }) {
+export function SaleDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const { money, timezone, can } = useActiveCompany()
   const toast = useToast()
   const qc = useQueryClient()

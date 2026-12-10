@@ -53,6 +53,14 @@ const ApartadosPage = lazy(() => import('@/modules/apartados/ApartadosPage'))
 const MovimientosFinPage = lazy(() => import('@/modules/finanzas/MovimientosFinPage'))
 const FlujoPage = lazy(() => import('@/modules/finanzas/FlujoPage'))
 const PromocionesPage = lazy(() => import('@/modules/promociones/PromocionesPage'))
+const CentroReportesPage = lazy(() => import('@/modules/reportes/CentroReportesPage'))
+const ProductosVendidosPage = lazy(() => import('@/modules/reportes/ProductosVendidosPage'))
+const GananciasPage = lazy(() => import('@/modules/reportes/GananciasPage'))
+const ResultadosPage = lazy(() => import('@/modules/reportes/ResultadosPage'))
+const InventarioValorPage = lazy(() => import('@/modules/reportes/InventarioValorPage'))
+const FacturasPage = lazy(() => import('@/modules/ventas/FacturasPage'))
+const EtiquetasPage = lazy(() => import('@/modules/productos/EtiquetasPage'))
+const RespaldoPage = lazy(() => import('@/modules/empresa/RespaldoPage'))
 
 const guard = (perms: string[], el: ReactNode) => <RequirePerm perms={perms}>{el}</RequirePerm>
 
@@ -109,6 +117,14 @@ function Private() {
           <Route path="/ingresos" element={guard(['ingresos.registrar', 'finanzas.ver'], <MovimientosFinPage key="ingreso" kind="ingreso" />)} />
           <Route path="/flujo" element={guard(['finanzas.ver', 'reportes.financieros'], <FlujoPage />)} />
           <Route path="/promociones" element={guard(['precios.modificar', 'productos.ver'], <PromocionesPage />)} />
+          <Route path="/reportes" element={guard(['reportes.ventas', 'reportes.inventario', 'reportes.financieros', 'finanzas.ver'], <CentroReportesPage />)} />
+          <Route path="/reportes/productos" element={guard(['reportes.ventas'], <ProductosVendidosPage />)} />
+          <Route path="/reportes/ganancias" element={guard(['reportes.ventas'], <GananciasPage />)} />
+          <Route path="/reportes/resultados" element={guard(['reportes.financieros', 'finanzas.ver'], <ResultadosPage />)} />
+          <Route path="/reportes/inventario" element={guard(['reportes.inventario', 'inventario.ver'], <InventarioValorPage />)} />
+          <Route path="/facturas" element={guard(['facturacion.ver'], <FacturasPage />)} />
+          <Route path="/etiquetas" element={guard(['productos.ver'], <EtiquetasPage />)} />
+          <Route path="/respaldo" element={guard(['respaldo.ejecutar'], <RespaldoPage />)} />
           <Route path="/restablecer" element={<ResetPasswordPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

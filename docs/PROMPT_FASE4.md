@@ -13,7 +13,7 @@ Trabaja en la rama `claude/fase-4-credito-finanzas`. Usa una migración nueva: `
 Estado: **Fase 4 completa en producción.** Migraciones `20261211000001_credito_abonos.sql`,
 `20261212000001_compras.sql`, `20261213000001_apartados.sql`, `20261214000001_finanzas.sql` y
 `20261215000001_promociones.sql`; pruebas `05` a `09`. Ver docs/ARQUITECTURA.md §4.4–4.5.
-Lo siguiente es la Fase 5 (reportes, facturación, utilidades, respaldo y etiquetas).
+La Fase 5 también está completa; ver docs/PROMPT_FASE6.md para la siguiente.
 
 Implementa:
 1. Venta a crédito.

@@ -8,6 +8,9 @@ import { BrandLogo } from '@/components/BrandLogo'
 import { Button, cx, Modal } from '@/components/ui'
 import { formatDateTime, formatMoney } from '@/lib/money'
 import { CURRENT_PHASE, PANEL, tileEnabled, type Tile } from '@/layout/nav'
+import { BarList, ColumnChart } from '@/components/charts'
+import { todayIn } from '@/modules/finanzas/api'
+import { useSalesByProduct, useSalesSummary } from '@/modules/reportes/api'
 
 /** Caja con título sobre el borde (estilo de panel de escritorio). */
 function GroupBox({ title, children, className, extra }: { title: string; children: ReactNode; className?: string; extra?: ReactNode }) {
@@ -191,6 +194,7 @@ export default function DashboardPage() {
               </GroupBox>
             </div>
           </div>
+          {can('reportes.ventas') && <SalesTrend />}
           {/* Sistema */}
           <GroupBox title="Sistema">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -232,10 +236,42 @@ export default function DashboardPage() {
         <div className="flex flex-col items-center gap-3 text-center text-sm text-slate-700">
           <BrandLogo className="h-20 w-auto" />
           <p><b>Sistema de gestión y punto de venta</b> de {company.company_name}.</p>
-          <p>Fase en producción: <b>{CURRENT_PHASE}</b> de 6 · Empresa, usuarios, permisos, auditoría, productos, inventario y proveedores.</p>
+          <p>Fase en producción: <b>{CURRENT_PHASE}</b> de 6 · Empresa, usuarios, permisos, auditoría, productos, inventario, punto de venta, caja, crédito, compras, apartados, finanzas, promociones, reportes y respaldo.</p>
           <p className="text-xs text-slate-500">Base de datos PostgreSQL en la nube con seguridad por filas, bitácora inmutable y operaciones transaccionales.</p>
         </div>
       </Modal>
     </div>
+  )
+}
+
+/** Tendencia de ventas (30 días) y productos más vendidos del mes, calculados en el servidor. */
+function SalesTrend() {
+  const { companyId, branch, money, timezone } = useActiveCompany()
+  const to = todayIn(timezone)
+  const from = todayIn(timezone, -29)
+  const days = useSalesSummary(companyId, from, to, branch?.id ?? '', 'day')
+  const top = useSalesByProduct(companyId, from, to, branch?.id ?? '')
+  const byDay = new Map((days.data?.rows ?? []).map((r) => [r.key, Number(r.revenue)]))
+  const series = Array.from({ length: 30 }, (_, i) => {
+    const d = todayIn(timezone, i - 29)
+    return { label: d.slice(8, 10), detail: d.split('-').reverse().join('/'), value: byDay.get(d) ?? 0 }
+  })
+  const fm = (v: number) => formatMoney(v, money)
+  return (
+    <GroupBox title={`Ventas de los últimos 30 días${branch ? ` · ${branch.name}` : ''}`} extra={<Link to="/reportes/ganancias" className="text-xs font-normal text-blue-700 hover:underline">Ver reporte</Link>}>
+      {days.isLoading || top.isLoading ? <p className="p-4 text-sm text-slate-400">Cargando…</p> : days.error ? <p className="p-2 text-sm text-red-700">No se pudo cargar la gráfica.</p> : (
+        <div className="grid gap-3 lg:grid-cols-[1fr_260px]">
+          <div>
+            <p className="px-1 text-xs text-slate-500">Venta diaria sin IVA, neta de devoluciones · Total {fm(Number(days.data?.totals.revenue ?? 0))} en {days.data?.totals.sales ?? 0} ventas</p>
+            <ColumnChart data={series} title="Venta diaria de los últimos 30 días" format={fm} height={160} />
+          </div>
+          <div>
+            <p className="mb-1 text-xs font-semibold uppercase text-slate-500">Más vendidos (importe)</p>
+            {top.data?.rows.length ? <BarList title="Productos más vendidos" format={fm} data={top.data.rows.slice(0, 6).map((r) => ({ label: r.description, value: Number(r.revenue) }))} />
+              : <p className="text-sm text-slate-500">Sin ventas en el periodo.</p>}
+          </div>
+        </div>
+      )}
+    </GroupBox>
   )
 }

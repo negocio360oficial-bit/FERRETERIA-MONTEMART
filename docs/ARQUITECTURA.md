@@ -59,18 +59,18 @@ Hosting del frontend: GitHub Pages desde la raíz de `main` (sitio compilado com
 
 | # | Módulo | Pantallas principales | Fase | Estado |
 |---|---|---|---|---|
-| 1 | Panel principal | Panel de administración de sucursal (cajas activas, ventas de turnos, estadísticas, avisos, botonera por pestañas), KPIs y gráficos | 1 → 5 | Panel y avisos de inventario hechos |
+| 1 | Panel principal | Panel de administración de sucursal (cajas activas, ventas de turnos, estadísticas, avisos, botonera por pestañas), KPIs y gráficos | 1 → 5 | **Hecho** (gráfico de 30 días y más vendidos) |
 | 2 | Punto de venta | Venta, carrito, cobro mixto, espera, cotización, checador de precios, reimpresión | 3 | Checador de precios hecho |
 | 3 | Productos | Catálogo, categorías, marcas, unidades, impuestos, precios (5 listas), códigos de barras, kits, lotes, importar/exportar, historial de precios | 2 | **Hecho** |
 | 4 | Inventarios | Existencias por sucursal/bodega, entradas, salidas, ajustes, traslados, inventario físico, kardex, bajo stock, por vencer | 2 | **Hecho** |
 | 5 | Compras y proveedores | Proveedores, órdenes, compras, recepción parcial, cuentas por pagar, pagos | 2 (proveedores) / 4 | **Hecho** |
-| 6 | Ventas | Catálogo de ventas, detalle, devoluciones, anulaciones, cortes de caja | 3 | Pendiente |
+| 6 | Ventas | Catálogo de ventas, detalle, devoluciones, anulaciones, cortes de caja | 3 | **Hecho** |
 | 7 | Clientes | Catálogo, crédito, estado de cuenta, abonos, morosos | 4 | **Hecho** |
-| 8 | Facturación | Series y numeración, documentos emitidos, notas de crédito | 1 (series) / 5 | Series hecho |
-| 9 | Finanzas | Gastos, ingresos, flujo de efectivo, utilidad bruta/neta | 4 | Gastos, ingresos y flujo hechos (utilidad: fase 5) |
+| 8 | Facturación | Series y numeración, documentos emitidos, notas de crédito | 1 (series) / 5 | **Hecho** (catálogo de facturas y notas de devolución) |
+| 9 | Finanzas | Gastos, ingresos, flujo de efectivo, utilidad bruta/neta | 4 / 5 | **Hecho** |
 | 10 | Empresa y sucursales | Empresa, sucursales, departamentos, cajas | 1 | **Hecho** |
 | 11 | Usuarios y permisos | Usuarios, roles, matriz de permisos, acceso por sucursal | 1 | **Hecho** |
-| 12 | Reportes | Centro de reportes con filtros y exportación Excel/CSV/PDF | 5 | Pendiente |
+| 12 | Reportes | Centro de reportes con filtros y exportación Excel/CSV/PDF | 5 | **Hecho** |
 | 13 | Configuración | Moneda, redondeo, impuestos, candados operativos, ticket | 1 | **Hecho** |
 | 14 | Seguridad y auditoría | Bitácora inmutable, eventos de seguridad | 1 | **Hecho** |
 | — | Opcionales | Arrendamiento, servicios periódicos, apartados, promociones, estudiantes | A demanda | — |
@@ -160,7 +160,18 @@ erDiagram
 
 Pantallas: `/compras`, `/compras/nueva`, `/compras/ordenes`, `/cxp`, `/cxp/:id`, `/apartados` (y botón «Apartado» en el POS), `/gastos`, `/ingresos`, `/flujo`, `/promociones`. El corte de caja y el panel muestran apartados, gastos, ingresos y pagos a proveedores de caja.
 
-### 4.6 Fases siguientes (diseño)
+### 4.6 Fase 5 · reportes y respaldo (implementado · `20261216000001_reportes.sql`, prueba `10_reportes.sql`)
+
+* Funciones de solo lectura (`STABLE`, `SECURITY DEFINER`) que validan permiso y sucursal en el servidor. Base común interna `app.report_sale_lines` (sin `EXECUTE` para usuarios): ventas completadas por fecha local de la empresa, **netas de devoluciones** (proporción devuelta de cada renglón), venta sin IVA, IVA, total y costo al momento de vender.
+* `report_sales_by_product` y `report_sales_summary` (por día, mes, usuario, caja, sucursal, categoría o cliente): `reportes.ventas`. Costo, utilidad y margen solo con `productos.ver_costos` o `reportes.financieros`; si no, llegan en `null`.
+* `report_profit` (`reportes.financieros` o `finanzas.ver`): estado de resultados — ventas netas − costo = utilidad bruta; + otros ingresos − gastos (Finanzas, no anulados) = utilidad neta; por categoría y por mes.
+* `report_inventory_value` (`reportes.inventario` o `inventario.ver`): existencias a costo promedio (solo con `productos.ver_costos`) y a precio de lista 1.
+* Respaldo: `backup_start` (`respaldo.ejecutar`; intento denegado con `app.deny`, respaldo con bitácora `respaldo_generado`) y `backup_table` por páginas de hasta 5000 filas. Solo tablas de `public` con `company_id` (más la fila de la empresa), con el nombre validado contra el catálogo — nunca interpolado sin validar. No incluye tablas globales ni de Auth.
+* Exportación en el navegador a CSV, Excel (XML 2003, números reales) y PDF (impresión). Los botones requieren `reportes.exportar`; los datos ya vienen filtrados por el servidor.
+
+Pantallas: `/reportes` (centro), `/reportes/productos`, `/reportes/ganancias`, `/reportes/resultados`, `/reportes/inventario`, `/facturas` (facturas y notas de devolución, reimpresión), `/etiquetas` (Code 128 en rollo 50×25 / 38×25 mm u hoja carta de 30), `/respaldo` (JSON descargable). El panel muestra la venta diaria de 30 días y los más vendidos a quien tiene `reportes.ventas`.
+
+### 4.7 Diseño original (referencia)
 
 **Catálogo** — `product_categories` (árbol, `parent_id`), `product_brands`, `product_units` (código, nombre, decimales permitidos), `tax_rates` (nombre, tasa, tipo: IVA/exento/retención), `products` (código interno único por empresa, nombre, descripción, categoría, marca, unidad, impuesto, `cost` actual, stock mín/máx por defecto, `is_kit`, `tracks_lots`, `allow_generic_price`, estado, imagen en Storage), `product_barcodes` (varios códigos por producto, `UNIQUE(company_id, barcode)`), `price_lists` (hasta 5 por empresa: Público, Mayorista, Especial…), `product_prices` (producto × lista → precio, `UNIQUE`), `product_price_history` (llenada por trigger), `product_kit_items` (kit → componente × cantidad), `product_suppliers`.
 
@@ -253,8 +264,8 @@ Pantallas: `/compras`, `/compras/nueva`, `/compras/ordenes`, `/cxp`, `/cxp/:id`,
 | **1 · Fundamentos** ✅ | Proyecto, Supabase, Auth, empresa, sucursales, departamentos, cajas, usuarios, roles, permisos, RLS, bitácora, numeración, diseño responsive, CI/CD | 45 verificaciones de seguridad SQL + pruebas unitarias + build en CI |
 | **2 · Productos e inventario** ✅ | Catálogo completo, 5 listas de precio, códigos de barras, unidades, impuestos, kits, lotes/FEFO, bodegas, existencias, entradas/salidas/ajustes, traslados, inventario físico, kardex, importar/exportar CSV/Excel, proveedores | Pruebas: movimiento nunca sin kardex, no negativos, concurrencia |
 | **3 · POS y caja** ✅ | Turnos, POS con escáner y atajos, carrito, cobro mixto, crédito, espera, cotizaciones, tickets 80/58 mm, catálogo de ventas, devoluciones, anulaciones, cortes | Pruebas 1, 2, 5, 6, 7, 13 de la lista obligatoria |
-| **4 · Clientes y finanzas** | Clientes, crédito y límites, CxC, abonos, estados de cuenta, morosos, compras/recepciones, CxP, gastos, ingresos, flujo de efectivo | Pruebas 3, 4 |
-| **5 · Administración y reportes** | Dashboard con gráficos, centro de reportes, exportación Excel/CSV/PDF, documentos emitidos, utilidad bruta/neta | Prueba 14 |
+| **4 · Clientes y finanzas** ✅ | Clientes, crédito y límites, CxC, abonos, estados de cuenta, morosos, compras/recepciones, CxP, gastos, ingresos, flujo de efectivo | Pruebas 3, 4 |
+| **5 · Administración y reportes** ✅ | Dashboard con gráficos, centro de reportes, exportación Excel/CSV/PDF, documentos emitidos, utilidad bruta/neta | Prueba 14 |
 | **6 · Pruebas y producción** | Pruebas E2E (Playwright), concurrencia, responsive, impresión, revisión de seguridad (advisors de Supabase), respaldo y restauración verificada, migración de datos desde Akasia | Lista completa de 15 pruebas |
 
 ---

@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 
 /** Fase del plan que ya está en producción. Los botones de fases posteriores se muestran deshabilitados. */
-export const CURRENT_PHASE = 4
+export const CURRENT_PHASE = 5
 
 export type Tile = {
   label: string
@@ -50,7 +50,8 @@ export const PANEL: PanelTab[] = [
       { label: 'Compras a proveedores', icon: Truck, color: 'text-blue-700', to: '/compras', perms: ['compras.ver', 'cxp.ver'], phase: 4 },
       { label: 'Registrar compra', icon: PackagePlus, color: 'text-green-700', to: '/compras/nueva', perms: ['compras.recibir'], phase: 4 },
       { label: 'Promoción de productos', icon: Percent, color: 'text-red-600', to: '/promociones', perms: ['precios.modificar'], phase: 4 },
-      { label: 'Etiquetas de código de barras', icon: Printer, color: 'text-slate-600', perms: ['productos.ver'], phase: 5 },
+      { label: 'Etiquetas de código de barras', icon: Printer, color: 'text-slate-600', to: '/etiquetas', perms: ['productos.ver'], phase: 5 },
+      { label: 'Inventario valorizado', icon: Warehouse, color: 'text-emerald-700', to: '/reportes/inventario', perms: ['reportes.inventario', 'inventario.ver'], phase: 5 },
     ],
   },
   {
@@ -66,9 +67,9 @@ export const PANEL: PanelTab[] = [
       { label: 'Clientes', icon: Users, color: 'text-orange-500', to: '/clientes', perms: ['clientes.ver'], phase: 3 },
       { label: 'Clientes con crédito', icon: HandCoins, color: 'text-emerald-700', to: '/cxc', perms: ['cxc.ver'], phase: 4 },
       { label: 'Catálogo de abonos', icon: Wallet, color: 'text-amber-600', to: '/cxc/abonos', perms: ['cxc.ver'], phase: 4 },
-      { label: 'Productos vendidos', icon: BarChart3, color: 'text-amber-700', perms: ['reportes.ventas'], phase: 5 },
-      { label: 'Ganancias de ventas', icon: TrendingUp, color: 'text-yellow-600', perms: ['reportes.ventas'], phase: 5 },
-      { label: 'Catálogo de facturas', icon: ReceiptText, color: 'text-blue-500', perms: ['facturacion.ver'], phase: 5 },
+      { label: 'Productos vendidos', icon: BarChart3, color: 'text-amber-700', to: '/reportes/productos', perms: ['reportes.ventas'], phase: 5 },
+      { label: 'Ganancias de ventas', icon: TrendingUp, color: 'text-yellow-600', to: '/reportes/ganancias', perms: ['reportes.ventas'], phase: 5 },
+      { label: 'Catálogo de facturas', icon: ReceiptText, color: 'text-blue-500', to: '/facturas', perms: ['facturacion.ver'], phase: 5 },
       { label: 'Series y numeración', icon: ScrollText, color: 'text-slate-600', to: '/facturacion/series', perms: ['facturacion.ver'], phase: 1 },
     ],
   },
@@ -83,7 +84,8 @@ export const PANEL: PanelTab[] = [
       { label: 'Ingresos generales', icon: Coins, color: 'text-amber-500', to: '/ingresos', perms: ['ingresos.registrar', 'finanzas.ver'], phase: 4 },
       { label: 'Cuentas por pagar', icon: Landmark, color: 'text-rose-600', to: '/cxp', perms: ['cxp.ver'], phase: 4 },
       { label: 'Flujo de efectivo', icon: BarChart3, color: 'text-blue-600', to: '/flujo', perms: ['finanzas.ver', 'reportes.financieros'], phase: 4 },
-      { label: 'Centro de reportes', icon: FileSpreadsheet, color: 'text-emerald-700', perms: ['reportes.ventas', 'reportes.inventario', 'reportes.financieros'], phase: 5 },
+      { label: 'Estado de resultados', icon: TrendingUp, color: 'text-emerald-600', to: '/reportes/resultados', perms: ['reportes.financieros', 'finanzas.ver'], phase: 5 },
+      { label: 'Centro de reportes', icon: FileSpreadsheet, color: 'text-emerald-700', to: '/reportes', perms: ['reportes.ventas', 'reportes.inventario', 'reportes.financieros', 'finanzas.ver'], phase: 5 },
     ],
   },
   {
@@ -98,7 +100,7 @@ export const PANEL: PanelTab[] = [
   {
     key: 'datos', label: 'Base de datos', tiles: [
       { label: 'Exportar productos', icon: FileSpreadsheet, color: 'text-green-600', to: '/productos', perms: ['productos.exportar'], phase: 2 },
-      { label: 'Respaldar base de datos', icon: ShieldCheck, color: 'text-indigo-600', perms: ['respaldo.ejecutar'], phase: 5 },
+      { label: 'Respaldar base de datos', icon: ShieldCheck, color: 'text-indigo-600', to: '/respaldo', perms: ['respaldo.ejecutar'], phase: 5 },
     ],
   },
 ]

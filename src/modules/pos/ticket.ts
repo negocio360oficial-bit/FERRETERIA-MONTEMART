@@ -6,7 +6,7 @@ const qty = (n: number) => (Number.isInteger(Number(n)) ? String(Number(n)) : Nu
 
 export type Header = { company: Record<string, string | null>; branch: Record<string, string | null>; settings: Record<string, unknown> }
 
-async function loadHeader(companyId: string, branchId: string): Promise<Header> {
+export async function loadHeader(companyId: string, branchId: string): Promise<Header> {
   const [c, b, s] = await Promise.all([
     supabase.from('companies').select('name,legal_name,tax_id,address,phone,logo_url').eq('id', companyId).single(),
     supabase.from('branches').select('name,address,phone').eq('id', branchId).single(),
@@ -48,7 +48,7 @@ function frame(h: Header, title: string, body: string) {
   </style></head><body>${head}${body}</body></html>`
 }
 
-function printHtml(html: string) {
+export function printHtml(html: string) {
   const f = document.createElement('iframe')
   f.setAttribute('aria-hidden', 'true')
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
