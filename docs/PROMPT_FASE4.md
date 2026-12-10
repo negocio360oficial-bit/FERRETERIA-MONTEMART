@@ -6,9 +6,9 @@ GitHub Pages publica la raíz de `main`.
 
 Antes de empezar:
 - Lee CLAUDE.md, docs/ARQUITECTURA.md (secciones 4.1–4.4, 5, 6 y 7) y README.md.
-- Las fases 1, 2 y 3 están en producción.
+- Las fases 1, 2 y 3 están en producción, junto con el cierre general del sistema (`20261210000001_bloqueo_sistema.sql`, prueba `04_bloqueo_sistema.sql`).
 
-Trabaja en la rama `claude/fase-4-credito-finanzas`. Usa una migración nueva: `supabase/migrations/20261210000001_credito_finanzas.sql`. No edites migraciones ya aplicadas.
+Trabaja en la rama `claude/fase-4-credito-finanzas`. Usa una migración nueva: `supabase/migrations/20261211000001_credito_finanzas.sql`. No edites migraciones ya aplicadas.
 
 Implementa:
 1. Venta a crédito.
@@ -30,7 +30,7 @@ Implementa:
    - Flujo de efectivo.
 5. Apartados: tickets de apartado con anticipo, que reservan existencia y se liquidan o cancelan.
 6. Promociones de productos: precio especial por fecha o cantidad, aplicado en `app.price_lines`.
-7. Pruebas: crea `supabase/tests/04_credito_finanzas.sql` con permisos, límites, saldos, concurrencia de abonos y aislamiento entre empresas.
+7. Pruebas: crea `supabase/tests/05_credito_finanzas.sql` con permisos, límites, saldos, concurrencia de abonos y aislamiento entre empresas.
    - Ejecuta `npm run test:db` con un PostgreSQL 16 local en el puerto 5433 y socket en `/tmp`. El script `supabase/tests/run_local.sh` corre las pruebas de todas las fases.
 8. Interfaz.
    - Páginas responsive con el estilo del panel actual.
