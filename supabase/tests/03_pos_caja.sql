@@ -76,7 +76,7 @@ select pg_temp.put('pl1', (select id from public.price_lists where company_id = 
 select pg_temp.put('pl2', (select id from public.price_lists where company_id = pg_temp.id('co') and position = 2));
 select pg_temp.put('efe', (select id from public.payment_methods where company_id = pg_temp.id('co') and code = 'EFE'));
 select pg_temp.put('tc', (select id from public.payment_methods where company_id = pg_temp.id('co') and code = 'TC'));
-select pg_temp.check((select count(*) from public.payment_methods where company_id = pg_temp.id('co')) = 6, 'Formas de pago iniciales (incluye Crédito)');
+select pg_temp.check((select count(*) from public.payment_methods where company_id = pg_temp.id('co')) = 7, 'Formas de pago iniciales (incluye Crédito y Anticipo)');
 select pg_temp.check((select count(*) from public.customers where company_id = pg_temp.id('co') and is_default and name = 'PÚBLICO EN GENERAL') = 1, 'Cliente PÚBLICO EN GENERAL');
 select pg_temp.put('pub', (select id from public.customers where company_id = pg_temp.id('co') and is_default));
 

@@ -60,7 +60,7 @@ grant all on ids to authenticated;
 insert into public.branches(company_id, code, name) select company_a, 'NORTE', 'Sucursal Norte' from ids;
 select pg_temp.check((select count(*) from public.branches) = 2, 'Dueña A ve sus 2 sucursales');
 select pg_temp.check((select count(*) from public.roles) = 10, 'Se crearon 10 roles');
-select pg_temp.check((select count(*) from public.document_sequences) = 26, 'Numeración creada para 2 sucursales');
+select pg_temp.check((select count(*) from public.document_sequences) = 34, 'Numeración creada para 2 sucursales (17 tipos)');
 select pg_temp.check(array_length(public.my_permissions((select company_a from ids)), 1) = (select count(*) from public.permissions), 'Superadmin tiene todos los permisos');
 
 alter table ids add column cajero_role_a uuid;
