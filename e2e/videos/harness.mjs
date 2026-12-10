@@ -159,7 +159,7 @@ export async function grabar({ nombre, titulo, pasos, viewport = { width: 1280, 
     async select(loc, label) { loc = loc.first(); await ui.move(loc); await loc.selectOption({ label }).catch(async () => { const v = await loc.locator('option', { hasText: label }).first().getAttribute('value'); await loc.selectOption(v) }); await sleep(400) },
     async check(loc, on = true) { loc = loc.first(); await ui.move(loc); if ((await loc.isChecked()) !== on) await loc.click(); await sleep(350) },
     async highlight(loc, ms = 1800) {
-      loc = loc.first(); await loc.scrollIntoViewIfNeeded().catch(() => {})
+      loc = loc.first(); await loc.waitFor({ timeout: 8000 }); await loc.scrollIntoViewIfNeeded().catch(() => {})
       const b = await loc.boundingBox(); if (!b) return
       await page.evaluate((r) => window.__hl(r), b); await sleep(ms); await page.evaluate(() => window.__hl(null)); await sleep(200)
     },

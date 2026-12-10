@@ -32,7 +32,7 @@ await grabar({
       await ui.highlight(ui.page.getByText('¡AVISOS!').locator('xpath=..'), 3500)
     } },
     { voz: 'El candado de arriba dice si el sistema está abierto. El administrador puede cerrarlo, por ejemplo durante un inventario, y nadie más podrá vender hasta que lo abra.', accion: async (ui) => {
-      await ui.highlight(btn(ui, 'Sistema abierto', false), 3000)
+      await ui.highlight(ui.page.getByText('Sistema abierto').first(), 3000)
     } },
 
     // ================= PRODUCTOS
