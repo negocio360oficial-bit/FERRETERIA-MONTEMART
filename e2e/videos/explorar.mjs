@@ -5,7 +5,7 @@ const email = process.env.EMAIL ?? 'admin@ferreteria.demo'
 process.env.DRY = '1'
 await grabar({ nombre: 'explorar', titulo: '', pasos: [
   { voz: 'login', accion: async (ui) => {
-    await ui.page.getByLabel('Correo electrónico').fill(email); await ui.page.getByLabel('Contraseña').fill(ui.PASSWORD)
+    await ui.page.getByLabel('Usuario o correo').fill(email); await ui.page.getByLabel('Contraseña').fill(ui.PASSWORD)
     await ui.page.getByRole('button', { name: 'Ingresar' }).click(); await ui.page.waitForURL((u) => !u.hash.startsWith('#/login'))
   } },
   ...rutas.map((r) => ({ voz: r, accion: async (ui) => {

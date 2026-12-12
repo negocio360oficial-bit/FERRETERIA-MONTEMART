@@ -14,7 +14,7 @@ await grabar({
   pasos: [
     { voz: 'Bienvenido al sistema de Ferretería MonteMart. En este video vamos a dejar el sistema listo para trabajar, paso a paso, y al final haremos la primera venta.' },
     { voz: 'Para entrar, escriba el correo y la contraseña de su cuenta, y presione Ingresar.', accion: async (ui) => {
-      await ui.type(label(ui, 'Correo electrónico'), 'admin@ferreteria.demo')
+      await ui.type(label(ui, 'Usuario o correo'), 'admin@ferreteria.demo')
       await ui.type(label(ui, 'Contraseña'), ui.PASSWORD)
       await ui.click(ui.page.getByRole('button', { name: 'Ingresar' }))
       await ui.page.getByText('Cajas activas').waitFor()
@@ -85,9 +85,9 @@ await grabar({
     { voz: 'Ahora creamos el usuario de la cajera. Cada persona debe tener su propio usuario: así el sistema sabe quién hizo cada venta.', accion: async (ui) => {
       await panel(ui); await ui.click(tab(ui, 'Usuarios')); await ui.click(tile(ui, 'Agregar usuario')); await label(ui, 'Nombre completo').waitFor()
     } },
-    { voz: 'Escriba el nombre y el correo, y una contraseña inicial de al menos diez letras y números.', accion: async (ui) => {
+    { voz: 'Escriba el nombre completo y un nombre de usuario corto, sin espacios. No hace falta correo. Luego, una contraseña inicial de al menos diez letras y números.', accion: async (ui) => {
       await ui.type(label(ui, 'Nombre completo'), 'María López')
-      await ui.type(ui.page.getByRole('dialog').getByLabel('Correo electrónico'), 'maria@ferreteria.demo')
+      await ui.type(label(ui, 'Nombre de usuario'), 'maria')
       await ui.type(label(ui, 'Contraseña inicial'), 'Cajera2026mm')
     } },
     { voz: 'Elija el rol. El rol decide qué puede hacer la persona. Una cajera puede vender y cerrar su caja, pero no puede cambiar precios ni ver la configuración.', accion: async (ui) => {
@@ -96,7 +96,7 @@ await grabar({
     { voz: 'Marque la sucursal donde va a trabajar.', accion: async (ui) => {
       await ui.check(ui.page.getByRole('dialog').getByLabel('Sucursal Matriz'), true)
     } },
-    { voz: 'Presione Agregar. La cajera ya puede entrar con su correo y esa contraseña.', accion: async (ui) => {
+    { voz: 'Presione Agregar. La cajera ya puede entrar con su usuario, maria, y esa contraseña.', accion: async (ui) => {
       await ui.click(ui.page.getByRole('dialog').getByRole('button', { name: 'Agregar', exact: true })); await ui.page.getByText('María López').first().waitFor()
       await ui.highlight(ui.page.getByText('María López').first(), 1500)
     } },

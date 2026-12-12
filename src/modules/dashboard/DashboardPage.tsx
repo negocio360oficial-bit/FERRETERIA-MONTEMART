@@ -46,7 +46,7 @@ const SALES_LINES: Array<[string, string]> = [['(+) En efectivo', 'k:efectivo'],
 type Overview = { sessions: Array<{ id: string; number: number; register_code: string; user_name: string; opened_at: string; department: string | null }>; totals: Record<string, number> & { by_kind: Record<string, number> } }
 
 /** Eventos de seguridad que registran cambios autorizados (no denegaciones). */
-const ADMIN_SECURITY_ACTIONS = ['usuario_agregado', 'acceso_modificado', 'permisos_rol_modificados']
+const ADMIN_SECURITY_ACTIONS = ['usuario_agregado', 'acceso_modificado', 'permisos_rol_modificados', 'contrasena_cambiada']
 
 export default function DashboardPage() {
   const { companyId, company, branch, can, money, timezone } = useActiveCompany()

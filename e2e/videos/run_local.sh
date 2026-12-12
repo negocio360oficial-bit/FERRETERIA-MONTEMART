@@ -18,7 +18,7 @@ psql -q -d postgres -c "drop database if exists $DB" -c "create database $DB" >/
 psql -q -d "$DB" -v ON_ERROR_STOP=1 -f supabase/tests/00_supabase_stub.sql >/dev/null 2>&1
 for f in supabase/migrations/*.sql; do psql -q -d "$DB" -v ON_ERROR_STOP=1 -f "$f" >/dev/null 2>&1 || { echo "Falló migración $f"; exit 1; }; done
 psql -q -d "$DB" -v ON_ERROR_STOP=1 -f e2e/videos/seed_base.sql >/dev/null
-if [ "$GUION" = recorrido ]; then psql -q -d "$DB" -v ON_ERROR_STOP=1 -f e2e/videos/seed_demo.sql >/dev/null; fi
+if [ "$GUION" != primeros_pasos ]; then psql -q -d "$DB" -v ON_ERROR_STOP=1 -f e2e/videos/seed_demo.sql >/dev/null; fi
 
 ROLE=${DB}_authenticator
 PW=$(node -e "console.log(require('crypto').randomBytes(12).toString('hex'))")

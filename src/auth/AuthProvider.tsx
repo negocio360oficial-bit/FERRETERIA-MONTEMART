@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 
@@ -19,6 +20,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
   const [recovering, setRecovering] = useState(false)
+  const queryClient = useQueryClient()
+  const userIdRef = useRef<string | null | undefined>(undefined)
+
+  // Al cambiar de usuario (cierre de sesión o entrada de otra persona en el mismo equipo)
+  // se descarta la caché de consultas y se vuelve al inicio: así nadie ve datos,
+  // permisos ni la última pantalla de la sesión anterior.
+  useEffect(() => {
+    const id = session?.user?.id ?? null
+    if (loading) return
+    // Solo cuando sale (o cambia) un usuario con sesión: limpiar al entrar cortaría
+    // las consultas en curso del nuevo usuario.
+    if (userIdRef.current && userIdRef.current !== id) {
+      queryClient.clear()
+      if (window.location.hash !== '#/') window.location.hash = '#/'
+    }
+    userIdRef.current = id
+  }, [session?.user?.id, loading, queryClient])
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {

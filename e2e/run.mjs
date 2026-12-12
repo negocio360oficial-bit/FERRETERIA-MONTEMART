@@ -84,7 +84,7 @@ async function newPage(browser) {
 
 async function login(page, email) {
   await page.goto('http://app.local/index.html#/login')
-  await page.getByLabel('Correo electrónico').fill(email)
+  await page.getByLabel('Usuario o correo').fill(email)
   await page.getByLabel('Contraseña').fill(PASSWORD)
   await page.getByRole('button', { name: 'Ingresar' }).click()
   await page.waitForURL((u) => !u.hash.startsWith('#/login'), { timeout: 15000 })
@@ -96,7 +96,7 @@ try {
   {
     const { ctx, page } = await newPage(browser)
     await page.goto('http://app.local/index.html#/login')
-    await page.getByLabel('Correo electrónico').fill('cajero@e2e.local')
+    await page.getByLabel('Usuario o correo').fill('cajero@e2e.local')
     await page.getByLabel('Contraseña').fill('equivocada')
     await page.getByRole('button', { name: 'Ingresar' }).click()
     await page.getByText(/incorrect|inválid|credenciales/i).first().waitFor({ timeout: 10000 }).then(() => ok(true, 'Contraseña equivocada no entra'), () => ok(false, 'Contraseña equivocada no entra'))

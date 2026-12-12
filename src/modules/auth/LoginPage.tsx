@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthProvider'
 import { Button, ErrorBox, Field, Input } from '@/components/ui'
 import { friendlyError } from '@/lib/errors'
+import { loginToEmail } from '@/lib/usuario'
 import { AuthLayout } from './AuthLayout'
 
 export default function LoginPage() {
@@ -17,7 +18,7 @@ export default function LoginPage() {
     setError(null)
     setBusy(true)
     try {
-      await signIn(email, password)
+      await signIn(loginToEmail(email), password)
     } catch (err) {
       setError(friendlyError(err))
     } finally {
@@ -28,7 +29,7 @@ export default function LoginPage() {
   return (
     <AuthLayout title="Ingrese con su usuario">
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <Field label="Correo electrónico">{(id) => <Input id={id} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+        <Field label="Usuario o correo" hint="Los cajeros sin correo escriben solo su nombre de usuario">{(id) => <Input id={id} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
         <Field label="Contraseña">{(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
         <ErrorBox error={error} />
         <Button type="submit" loading={busy} className="w-full">Ingresar</Button>

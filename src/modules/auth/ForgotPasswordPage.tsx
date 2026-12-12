@@ -14,6 +14,10 @@ export default function ForgotPasswordPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (!email.includes('@')) {
+      setError('Los usuarios sin correo no pueden recuperar la contraseña por correo: pida al administrador que se la cambie en Usuarios.')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -32,7 +36,7 @@ export default function ForgotPasswordPage() {
         <p className="text-sm text-slate-600">Si el correo está registrado, recibirá un enlace para restablecer su contraseña.</p>
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <Field label="Correo electrónico">{(id) => <Input id={id} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+          <Field label="Correo electrónico" hint="Si entra con un nombre de usuario (sin correo), pida al administrador que le cambie la contraseña">{(id) => <Input id={id} type="text" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
           <ErrorBox error={error} />
           <Button type="submit" loading={busy}>Enviar enlace</Button>
         </form>

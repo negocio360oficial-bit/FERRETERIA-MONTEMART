@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { displayLogin } from '@/lib/usuario'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Building2, Home, Lock, LockOpen, Menu, Power, User, Wifi, WifiOff, X } from 'lucide-react'
 import { BrandLogo } from '@/components/BrandLogo'
@@ -193,7 +194,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <span className="hidden sm:inline">|</span>
         <span className="hidden sm:inline">SUCURSAL: {branch?.name}</span>
         <span className="hidden sm:inline">|</span>
-        <span className="flex items-center gap-1"><User className="size-3" /> {user?.email} · {company?.role_name}</span>
+        <span className="flex items-center gap-1"><User className="size-3" /> {displayLogin(user?.email)} · {company?.role_name}</span>
         <span className={cx('ml-auto flex items-center gap-1', online ? 'text-emerald-700' : 'font-semibold text-red-600')}>
           {online ? <Wifi className="size-3" /> : <WifiOff className="size-3" />} {online ? 'En línea' : 'Sin conexión'}
         </span>

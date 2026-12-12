@@ -16,7 +16,7 @@ await grabar({
   titulo: 'Ferretería MonteMart · Recorrido completo del sistema',
   pasos: [
     { voz: 'En este video recorremos cada parte del sistema de Ferretería MonteMart, con un negocio de ejemplo que ya tiene productos, clientes y ventas del día.', accion: async (ui) => {
-      await ui.type(label(ui, 'Correo electrónico'), 'admin@ferreteria.demo')
+      await ui.type(label(ui, 'Usuario o correo'), 'admin@ferreteria.demo')
       await ui.type(label(ui, 'Contraseña'), ui.PASSWORD)
       await ui.click(btn(ui, 'Ingresar')); await ui.page.getByText('Cajas activas').waitFor()
     } },

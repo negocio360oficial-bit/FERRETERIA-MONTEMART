@@ -18,7 +18,7 @@ update public.company_settings set tax_mode = 'opcional', tax_default_on = true,
 select public.set_exchange_rate(pg_temp.kid('co'), 36.62);
 
 -- Cajera
-insert into auth.users(id, email, raw_user_meta_data) values ('d1d00000-0000-0000-0000-000000000002', 'maria@ferreteria.demo', '{"full_name":"María López"}');
+insert into auth.users(id, email, raw_user_meta_data) values ('d1d00000-0000-0000-0000-000000000002', 'maria@usuarios.montemart.invalid', '{"full_name":"María López"}');
 select pg_temp.ok(public.add_member(pg_temp.kid('co'), 'd1d00000-0000-0000-0000-000000000002',
   (select id from public.roles where company_id = pg_temp.kid('co') and code = 'cajero'), false, array[pg_temp.kid('br')]));
 

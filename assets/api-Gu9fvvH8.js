@@ -1,0 +1,1 @@
+import{ft as e,vt as t}from"./index-DqU0RhWo.js";function n(n){return t({queryKey:[`branches`,n],queryFn:async()=>{let{data:t,error:r}=await e.from(`branches`).select(`*`).eq(`company_id`,n).order(`is_main`,{ascending:!1}).order(`name`);if(r)throw r;return t}})}var r=/^[A-Za-z0-9_-]{1,20}$/;export{n,r as t};

@@ -15,6 +15,8 @@ const SITE = join(OUT, 'site')
 const API = `http://127.0.0.1:${process.env.PGRST_PORT ?? 3555}`
 const VOICE = process.env.PIPER_VOICE
 export const PASSWORD = 'Demo-MonteMart-2026'
+// Contraseñas asignadas durante la grabación (alta de usuarios y cambios del administrador).
+const passwords = new Map()
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' }
 export const sql = (q) => execFileSync('psql', ['-At', '-d', process.env.E2E_DB ?? 'erp_e2e', '-c', q], { encoding: 'utf8' }).trim()
 const users = () => Object.fromEntries(sql("select email || '|' || id || '|' || coalesce(raw_user_meta_data->>'full_name','') from auth.users").split('\n').filter(Boolean).map((l) => { const [e, id, n] = l.split('|'); return [e, { id, name: n }] }))
@@ -109,7 +111,7 @@ export async function grabar({ nombre, titulo, pasos, viewport = { width: 1280, 
         const grant = url.searchParams.get('grant_type')
         const body = req.postDataJSON() ?? {}
         const email = grant === 'refresh_token' ? String(body.refresh_token).slice(2) : String(body.email)
-        if (!users()[email] || (grant === 'password' && body.password !== PASSWORD)) {
+        if (!users()[email] || (grant === 'password' && body.password !== (passwords.get(email) ?? PASSWORD))) {
           return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid login credentials', code: 'invalid_credentials' }) })
         }
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify(session(email)) })
@@ -124,7 +126,18 @@ export async function grabar({ nombre, titulo, pasos, viewport = { width: 1280, 
       // add_member usando el token de quien la llama (mismas comprobaciones de permisos).
       if (url.pathname === '/functions/v1/admin-users') {
         const b = req.postDataJSON()
+        const authz = { authorization: req.headers().authorization, 'content-type': 'application/json' }
+        if (b.action === 'set_password') {
+          const res = await route.fetch({ url: `${API}/rpc/authorize_password_change`, method: 'POST', headers: authz, postData: JSON.stringify({ p_member_id: b.member_id }) })
+          const r = await res.json().catch(() => null)
+          if (r?.ok) passwords.set(sql(`select email from auth.users where id = '${r.user_id}'`), b.password)
+          return route.fulfill({ status: res.status(), contentType: 'application/json', body: JSON.stringify(r?.ok ? { ok: true } : r) })
+        }
         const email = String(b.email).trim().toLowerCase()
+        if (users()[email] && email.endsWith('@usuarios.montemart.invalid')) {
+          return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ ok: false, message: 'Ese nombre de usuario ya está en uso; elija otro' }) })
+        }
+        if (b.password) passwords.set(email, b.password)
         if (!users()[email]) sql(`insert into auth.users(id, email, raw_user_meta_data) values (gen_random_uuid(), '${email.replace(/'/g, "''")}', jsonb_build_object('full_name', '${String(b.full_name).replace(/'/g, "''")}'))`)
         const res = await route.fetch({
           url: `${API}/rpc/add_member`, method: 'POST',
@@ -190,7 +203,7 @@ export async function grabar({ nombre, titulo, pasos, viewport = { width: 1280, 
       await Promise.all([
         (async () => { if (p.accion) await p.accion(ui) })(),
         sleep(clips[i].dur * 1000 + 350),
-      ]).catch(async (e) => { await page.screenshot({ path: join(dir, `fallo-${i}.png`) }); throw new Error(`Paso ${i} («${p.voz.slice(0, 50)}»): ${e.message}`) })
+      ]).catch(async (e) => { await page.screenshot({ path: join(dir, `fallo-${i}.png`) }); if (process.env.DEBUG_FALLO) console.log("DOM:", await page.evaluate(() => [location.hash, document.querySelectorAll("*").length, [...document.querySelectorAll("h1,h2,h3")].map(e=>e.textContent+":"+e.checkVisibility()).join("|")])); throw new Error(`Paso ${i} («${p.voz.slice(0, 50)}»): ${e.message}`) })
       if (DRY) await page.screenshot({ path: join(dir, `paso-${String(i).padStart(3, '0')}.png`) })
       await sleep(p.pausa ?? 250)
     }
