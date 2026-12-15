@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import { formatDate, formatDateTime, formatMoney, type MoneySettings } from '@/lib/money'
+import { displayLogin } from '@/lib/usuario'
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const qty = (n: number) => (Number.isInteger(Number(n)) ? String(Number(n)) : Number(n).toFixed(3).replace(/0+$/, ''))
@@ -18,29 +19,42 @@ export async function loadHeader(companyId: string, branchId: string): Promise<H
 
 const USD_FMT: MoneySettings = { symbol: 'US$', decimals: 2 }
 const STARS = '<div class="stars">********************************************************************</div>'
+/** Compara textos sin tildes, mayúsculas ni espacios extra. */
+export const norm = (t: unknown) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase()
 const logoUrl = () => new URL('./brand/logo-ticket.svg', window.location.href).href
 
 function frame(h: Header, title: string, body: string) {
   const w = Number(h.settings.ticket_width_mm) === 58 ? 58 : 80
   const addr = h.branch.address || h.company.address
   const phone = h.branch.phone || h.company.phone
+  // Sin repetir: si la razón social o el encabezado dicen lo mismo que el nombre
+  // (con o sin tildes), se imprime una sola vez.
+  const seen = new Set<string>()
+  const once = (t: string | null | undefined) => {
+    const k = norm(t)
+    if (!k || seen.has(k)) return false
+    seen.add(k); return true
+  }
+  const name = once(h.company.name) ? h.company.name : null
+  const legal = once(h.company.legal_name) ? h.company.legal_name : null
+  const headerLines = String(h.settings.ticket_header ?? '').split('\n').filter((l) => once(l))
   const head = [
     `<div class="c"><img class="logo" src="${esc(/^https?:\/\//.test(h.company.logo_url ?? '') ? h.company.logo_url : logoUrl())}" alt=""></div>`,
     STARS,
-    `<div class="c">${esc(h.company.name)}</div>`,
-    h.company.legal_name ? `<div class="c">${esc(h.company.legal_name)}</div>` : '',
+    name ? `<div class="c b">${esc(name)}</div>` : '',
+    legal ? `<div class="c">${esc(legal)}</div>` : '',
     h.company.tax_id ? `<div class="c">RUC: ${esc(h.company.tax_id)}</div>` : '',
     addr ? `<div class="c">${esc(addr)}</div>` : '',
-    phone ? `<div class="c">${esc(phone)}</div>` : '',
-    h.settings.ticket_header ? `<div class="c pre">${esc(h.settings.ticket_header)}</div>` : '',
+    phone ? `<div class="c">TEL.: ${esc(phone)}</div>` : '',
+    headerLines.length ? `<div class="c pre">${esc(headerLines.join('\n'))}</div>` : '',
     STARS,
   ].join('')
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
     @page { size: ${w}mm auto; margin: 2mm; }
     * { box-sizing: border-box; }
-    body { margin: 0; width: ${w - 4}mm; font: ${w === 58 ? 10 : 11}px/1.35 "Courier New", monospace; color: #000; text-transform: uppercase; }
+    body { margin: 0; width: ${w - 4}mm; font: ${w === 58 ? 12 : 13.5}px/1.3 "Courier New", monospace; color: #000; text-transform: uppercase; }
     .c { text-align: center; } .r { text-align: right; } .b { font-weight: bold; } .pre { white-space: pre-wrap; }
-    .logo { width: 78%; max-height: 28mm; object-fit: contain; margin: 0 auto 2px; display: block; }
+    .logo { width: 82%; max-height: 26mm; object-fit: contain; margin: 0 auto 2px; display: block; }
     .stars { overflow: hidden; white-space: nowrap; letter-spacing: 1px; margin: 2px 0; }
     hr { border: 0; border-top: 1px dashed #000; margin: 3px 0; }
     table { width: 100%; border-collapse: collapse; } td, th { vertical-align: top; padding: 0; font-weight: normal; }
@@ -93,7 +107,7 @@ export function saleTicketHtml(h: Header, sale: any, cashier: { full_name?: stri
     ${sale.status === 'anulada' ? '<div class="c b">*** ANULADA ***</div>' : ''}
     <div>${sale.doc_type === 'factura' ? 'FACTURA' : 'TICKET'} # ${esc(sale.number)}</div>
     <div>CAJA # ${esc(sale.registers?.code)}</div>
-    <div>CAJERO: ${esc(cashier?.full_name || cashier?.email || '')}</div>
+    <div>CAJERO: ${esc(cashier?.full_name || displayLogin(cashier?.email))}</div>
     <div>FECHA: ${esc(formatDateTime(sale.created_at, tz))}</div>
     <div>F. PAGO: ${esc(pay)}</div>
     <div>CLIENTE: ${esc(sale.customer_name)}</div>
@@ -163,7 +177,7 @@ export async function printCashCut(sessionId: string, money: MoneySettings) {
   const hasUsd = Number(sum.opening_usd ?? 0) !== 0 || Number(sum.expected_usd ?? 0) !== 0 || Number(sum.usd_sales ?? 0) !== 0 || (s.counted_usd != null && Number(s.counted_usd) !== 0)
   const body = `
     <div class="c b">CORTE DE CAJA · TURNO ${s.number}</div>
-    <div>Caja: ${esc(s.registers?.code)} · ${esc(u?.full_name || u?.email || '')}</div>
+    <div>Caja: ${esc(s.registers?.code)} · ${esc(u?.full_name || displayLogin(u?.email))}</div>
     <div>Apertura: ${esc(formatDateTime(s.opened_at, tz))}</div>
     ${s.closed_at ? `<div>Cierre: ${esc(formatDateTime(s.closed_at, tz))}</div>` : '<div class="b">TURNO ABIERTO (corte parcial)</div>'}
     <hr><table>
@@ -219,7 +233,7 @@ export async function printCustomerPayment(paymentId: string, money: MoneySettin
     ${p.status === 'anulado' ? '<div class="c b">*** ANULADO ***</div>' : ''}
     <div class="c b">RECIBO DE ABONO # ${esc(p.number)}</div>
     <div>FECHA: ${esc(formatDateTime(p.created_at, tz))}</div>
-    <div>RECIBIÓ: ${esc(u?.full_name || u?.email || '')}</div>
+    <div>RECIBIÓ: ${esc(u?.full_name || displayLogin(u?.email))}</div>
     <div>CLIENTE: ${esc(p.customers?.name)}</div>
     ${p.customers?.tax_id ? `<div>RUC/CÉD.: ${esc(p.customers.tax_id)}</div>` : ''}
     <div>F. PAGO: ${esc(p.payment_methods?.name)}${p.reference ? ` (${esc(p.reference)})` : ''}</div>
@@ -254,7 +268,7 @@ export async function printLayaway(layawayId: string, money: MoneySettings, opts
     ${l.status === 'liquidado' ? '<div class="c b">*** LIQUIDADO ***</div>' : ''}
     <div class="c b">APARTADO # ${esc(l.number)}</div>
     <div>FECHA: ${esc(formatDateTime(l.created_at, tz))}</div>
-    <div>ATENDIÓ: ${esc(u?.full_name || u?.email || '')}</div>
+    <div>ATENDIÓ: ${esc(u?.full_name || displayLogin(u?.email))}</div>
     <div>CLIENTE: ${esc(l.customer_name)}</div>
     ${l.customers?.phone ? `<div>TEL.: ${esc(l.customers.phone)}</div>` : ''}
     ${itemsHtml(items, money)}
