@@ -4,9 +4,10 @@ const path = require('node:path')
 
 exports.default = async function afterPack(ctx) {
   if (ctx.electronPlatformName !== 'win32') return
-  // Componentes de Chromium que el sistema no usa (WebGPU y Vulkan por software): el instalador
-  // debe pesar menos de 100 MB para publicarse en GitHub Pages.
-  for (const f of ['dxcompiler.dll', 'dxil.dll', 'vk_swiftshader.dll', 'vk_swiftshader_icd.json', 'vulkan-1.dll']) {
+  // Solo se quita el compilador de WebGPU (Direct3D 12), que el sistema no usa, para que el
+  // instalador pese menos de 100 MB (límite de GitHub Pages). El dibujo por software
+  // (vk_swiftshader, vulkan-1) se conserva: sin él la ventana queda en blanco en algunas PC.
+  for (const f of ['dxcompiler.dll', 'dxil.dll']) {
     fs.rmSync(path.join(ctx.appOutDir, f), { force: true })
   }
   const ResEdit = await import('resedit')

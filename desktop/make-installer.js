@@ -14,4 +14,7 @@ const src = path.join(__dirname, 'release', 'win-unpacked')
 if (!fs.existsSync(path.join(src, 'FerreteriaMonteMart.exe'))) throw new Error('Falta release/win-unpacked (ejecute electron-builder --win dir primero)')
 execFileSync(bin, ['-V2', `-DVERSION=${version}`, `-DSRC=${src}`, 'installer.nsi'], { cwd: __dirname, stdio: 'inherit', env: { ...process.env, NSISDIR: nsisDir } })
 const out = path.join(__dirname, 'release', 'FerreteriaMonteMart-Setup.exe')
+const sha256 = require('node:crypto').createHash('sha256').update(fs.readFileSync(out)).digest('hex')
+// Aviso de versión que lee el actualizador del programa (se publica junto al instalador).
+fs.writeFileSync(path.join(__dirname, 'release', 'escritorio.json'), JSON.stringify({ version, file: 'FerreteriaMonteMart-Setup.exe', sha256 }, null, 2) + '\n')
 console.log(`Instalador listo: ${out} (${(fs.statSync(out).size / 1048576).toFixed(1)} MB)`)

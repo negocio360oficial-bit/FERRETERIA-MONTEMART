@@ -7,6 +7,7 @@ SetCompressorDictSize 64
 RequestExecutionLevel user
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "FileFunc.nsh"
 
 !define APPNAME "Ferretería MonteMart"
 !define EXE "FerreteriaMonteMart.exe"
@@ -43,6 +44,19 @@ Function .onInit
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "Este programa necesita Windows 10 u 11 de 64 bits."
     Abort
+  ${EndIf}
+FunctionEnd
+
+; Actualización automática: el programa ejecuta el instalador con /S (silencioso) y,
+; si el usuario eligió «Instalar ahora», con /RELANZAR para volver a abrirlo.
+Function .onInstSuccess
+  ${If} ${Silent}
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "/RELANZAR" $1
+    ${IfNot} ${Errors}
+      Exec '"$INSTDIR\${EXE}"'
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
