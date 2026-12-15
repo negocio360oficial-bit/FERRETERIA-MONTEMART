@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { newUuid } from '@/lib/uuid'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -7,7 +7,8 @@ import {
   RotateCcw, ScanBarcode, Search, ShoppingBag, ShoppingCart, Tag, Trash2, UserSearch, X,
 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
-import { useActiveCompany } from '@/context/CompanyProvider'
+import { useActiveCompany, useCompany } from '@/context/CompanyProvider'
+import { OfflineChip, useKeepSnapshot } from '@/modules/offline/OfflineReady'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { formatMoney } from '@/lib/money'
@@ -36,6 +37,13 @@ export default function PosPage() {
   const { companyId, branch, can, money } = useActiveCompany()
   const { user } = useAuth()
   const session = useMySession(companyId, user?.id)
+  const { company } = useCompany()
+  const ok = !!user && !!session.data && can('pos.vender') && (!branch || session.data.branch_id === branch.id)
+  const snapErr = useKeepSnapshot(ok ? {
+    companyId, companyName: company?.company_name ?? '', branchId: session.data!.branch_id,
+    branchName: company?.branches.find((b) => b.id === session.data!.branch_id)?.name ?? '',
+    userId: user!.id, email: user!.email, session: session.data!,
+  } : null)
   if (session.isLoading) return <Spinner label="Buscando su turno de caja…" />
   if (session.error) return <ErrorBox error={friendlyError(session.error)} />
   if (!session.data) return <OpenSessionPanel onOpened={() => void session.refetch()} />
@@ -47,11 +55,12 @@ export default function PosPage() {
     )
   }
   return <Pos sessionId={session.data.id} sessionNumber={session.data.number} registerCode={session.data.registers?.code ?? ''}
-    companyId={companyId} branchId={session.data.branch_id} can={can} money={money} />
+    companyId={companyId} branchId={session.data.branch_id} can={can} money={money}
+    offline={user ? <OfflineChip userId={user.id} sessionId={session.data.id} error={snapErr} /> : null} />
 }
 
-function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can, money }: {
-  sessionId: string; sessionNumber: number; registerCode: string; companyId: string; branchId: string
+function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can, money, offline }: {
+  sessionId: string; sessionNumber: number; registerCode: string; companyId: string; branchId: string; offline: ReactNode
   can: (p: string | string[]) => boolean; money: ReturnType<typeof useActiveCompany>['money']
 }) {
   const toast = useToast()
@@ -388,6 +397,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-gradient-to-b from-sky-700 to-sky-900 px-3 py-1.5 text-white">
         <span className="font-semibold">CAJA: {registerCode}</span>
         <span className="font-semibold">TURNO: {sessionNumber}</span>
+        {offline}
         <div className="ml-auto flex flex-wrap gap-1">
           {can('pos.cotizar') && <TopBtn icon={FileText} label="Cotización" onClick={() => void saveQuotation()} disabled={busy} />}
           {can('apartados.crear') && <TopBtn icon={ShoppingBag} label="Apartado" onClick={startLayaway} disabled={busy} />}

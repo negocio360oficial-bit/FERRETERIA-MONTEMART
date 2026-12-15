@@ -6,6 +6,7 @@ import App from './App'
 import { AuthProvider } from './auth/AuthProvider'
 import { CompanyProvider } from './context/CompanyProvider'
 import { UiProvider } from './components/ui'
+import { registerServiceWorker } from './lib/pwa'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,3 +28,4 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 )
+registerServiceWorker()

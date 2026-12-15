@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { configureProbe, trackedFetch } from '@/modules/offline/connectivity'
 
 // Proyecto Supabase "FERRETERIA MONTEMART".
 // La URL y la clave PUBLICABLE son públicas por diseño (van dentro del sitio
@@ -15,7 +16,9 @@ export const supabaseConfigured = Boolean(url && anonKey)
 
 export const supabase = createClient(url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+  global: { fetch: trackedFetch },
 })
+configureProbe(`${url}/auth/v1/health`, { apikey: anonKey })
 
 /**
  * Cliente aislado (sin guardar sesión) para comprobar el usuario y la contraseña de

@@ -23,6 +23,8 @@ let failed = 0
 const ok = (cond, label) => { if (cond) console.log(`OK: ${label}`); else { failed++; console.log(`FALLO: ${label}`) } }
 const sql = (q) => execFileSync('psql', ['-At', '-d', 'erp_e2e', '-c', q], { encoding: 'utf8' }).trim()
 const blocked = []
+// Simula que se cae el internet: el sitio sigue disponible (como desde la caché del navegador) pero el servidor no responde.
+const net = { cut: false }
 
 function session(email) {
   const u = USERS[email]
@@ -49,6 +51,7 @@ async function newPage(browser) {
       catch { return route.fulfill({ status: 404, body: 'no encontrado' }) }
     }
     if (url.host === 'e2e.local') {
+      if (net.cut) return route.abort('internetdisconnected')
       if (url.pathname.startsWith('/rest/v1/')) {
         const headers = { ...req.headers() }
         delete headers.host
@@ -198,6 +201,60 @@ try {
     await ctx.close()
   }
 
+  // ---------------------------------------------------------------- Sin conexión
+  {
+    const { ctx, page } = await newPage(browser)
+    await login(page, 'dueno@e2e.local')
+    await page.goto('http://app.local/index.html#/pos')
+    const caja = page.getByLabel('Caja')
+    await caja.waitFor()
+    await caja.selectOption(await caja.locator('option', { hasText: 'CAJA2' }).getAttribute('value'))
+    await page.getByLabel('Fondo inicial en córdobas (C$)').fill('100')
+    await page.getByLabel('Fondo inicial en dólares (US$)').fill('0')
+    await page.getByLabel('Usuario del cajero').fill('cajero@e2e.local')
+    await page.getByLabel('Contraseña del cajero').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Abrir turno' }).click()
+    await page.getByText('Lista para vender sin internet').waitFor({ timeout: 15000 })
+      .then(() => ok(true, 'El POS deja lista la copia para vender sin internet'), () => ok(false, 'El POS deja lista la copia para vender sin internet'))
+
+    // Se cae el internet: al buscar, el sistema lo detecta y pasa solo al modo sin conexión.
+    net.cut = true
+    const search = page.getByPlaceholder(/Escanee o escriba/).first()
+    await search.fill('MART'); await search.press('Enter')
+    await page.getByText('SIN CONEXIÓN · Ventas de contado').waitFor({ timeout: 15000 })
+      .then(() => ok(true, 'Sin internet el sistema pasa solo al modo sin conexión'), () => ok(false, 'Sin internet el sistema pasa solo al modo sin conexión'))
+    const off = page.getByLabel('Buscar producto')
+    await off.fill('2*MART'); await off.press('Enter')
+    await page.getByText(/Sin existencia suficiente de MART en esta computadora: quedan 1/).waitFor({ timeout: 5000 })
+      .then(() => ok(true, 'Sin conexión no deja vender más de lo que hay en la copia'), () => ok(false, 'Sin conexión no deja vender más de lo que hay en la copia'))
+    await off.fill('MART'); await off.press('Enter')
+    await page.getByRole('button', { name: 'COBRAR' }).click()
+    await page.getByRole('button', { name: 'Exacto' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Cobrar' }).click()
+    const prov = await page.getByText(/Venta guardada: SC-CAJA2-\d+/).textContent({ timeout: 10000 }).catch(() => null)
+    ok(!!prov, `La venta se guarda con número provisional (${prov ?? 'ninguno'})`)
+    ok(await page.getByLabel('Ventas pendientes de enviar').textContent() === '1', 'Queda 1 venta pendiente de enviar')
+    ok(sql("select count(*) from public.offline_sales") === '0', 'Mientras no hay internet, nada llega al servidor')
+
+    // Mientras tanto, otra computadora vendió el último martillo.
+    sql("update public.inventory_stock set quantity = 0 where product_id = (select id from public.products where code = 'MART')")
+
+    // Vuelve el internet: la venta se envía sola, se acepta y queda el aviso de faltante.
+    net.cut = false
+    await page.getByRole('button', { name: 'Revisar conexión' }).click()
+    await page.getByText('Volvió el internet').waitFor({ timeout: 20000 })
+      .then(() => ok(true, 'El sistema detecta que volvió el internet'), () => ok(false, 'El sistema detecta que volvió el internet'))
+    await page.waitForFunction(() => document.querySelector('[aria-label="Ventas pendientes de enviar"]')?.textContent === '0', null, { timeout: 20000 })
+      .then(() => ok(true, 'La venta pendiente se envió sola'), () => ok(false, 'La venta pendiente se envió sola'))
+    ok(sql("select o.status || '/' || (o.warnings->0->>'tipo') || '/' || s.offline_number || '/' || s.total from public.offline_sales o join public.sales s on s.id = o.sale_id")
+      === `registrada/faltante/${prov?.replace('Venta guardada: ', '')}/115.00`, 'El servidor la registra como venta real con aviso de faltante')
+    ok(sql("select quantity from public.inventory_stock where product_id = (select id from public.products where code = 'MART')") === '0.000', 'La existencia no queda negativa')
+    await page.getByRole('button', { name: 'Volver al sistema normal' }).click()
+    await page.getByText('Lista para vender sin internet').waitFor({ timeout: 15000 })
+      .then(() => ok(true, 'Se vuelve al POS normal'), () => ok(false, 'Se vuelve al POS normal'))
+    await ctx.close()
+  }
+
   // ---------------------------------------------------------------- Dueña
   {
     const { ctx, page } = await newPage(browser)
@@ -218,6 +275,19 @@ try {
     await page.goto('http://app.local/index.html#/clientes')
     await page.getByRole('button', { name: 'Nuevo cliente' }).click()
     ok(await page.getByLabel('Días de crédito').inputValue() === '15', 'Cliente nuevo propone 15 días de crédito')
+    // Revisión de la venta sin conexión con faltante.
+    await page.goto('http://app.local/index.html#/')
+    await page.getByText('1 ventas hechas sin conexión necesitan revisión.').waitFor({ timeout: 10000 })
+      .then(() => ok(true, 'El panel avisa de la venta sin conexión por revisar'), () => ok(false, 'El panel avisa de la venta sin conexión por revisar'))
+    await page.goto('http://app.local/index.html#/ventas/sin-conexion')
+    await page.getByText(/Faltante: Martillo.* vendido 1, había 0/).first().waitFor({ timeout: 10000 })
+      .then(() => ok(true, 'La bandeja muestra el faltante'), () => ok(false, 'La bandeja muestra el faltante'))
+    await page.getByRole('button', { name: 'Marcar revisada' }).first().click()
+    await page.getByLabel('¿Qué se hizo?').fill('Se contó el inventario y se ajustó')
+    await page.getByRole('dialog').getByRole('button', { name: 'Marcar revisada' }).click()
+    await page.getByText('Marcada como revisada').waitFor({ timeout: 10000 })
+    ok(sql("select count(*) from public.offline_sales where reviewed_at is not null") === '1', 'La revisión queda guardada')
+    ok(sql("select count(*) from public.audit_logs where action = 'venta_sin_conexion_revisada'") === '1', 'La revisión queda en la bitácora')
     await ctx.close()
   }
 } finally {

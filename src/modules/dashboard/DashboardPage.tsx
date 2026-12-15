@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertCircle, CheckCircle2, Expand, Info, RefreshCw, Settings, ShieldCheck } from 'lucide-react'
 import { useActiveCompany } from '@/context/CompanyProvider'
 import { supabase } from '@/lib/supabase'
+import { needsReview, useOfflineInbox } from '@/modules/ventas/SinConexionPage'
 import { BrandLogo } from '@/components/BrandLogo'
 import { Button, cx, Modal } from '@/components/ui'
 import { formatDateTime, formatMoney } from '@/lib/money'
@@ -114,6 +115,9 @@ export default function DashboardPage() {
   const ov = overview.data
   const lineValue = (k: string) => (k.startsWith('k:') ? ov?.totals.by_kind?.[k.slice(2)] : ov?.totals[k]) ?? 0
 
+  const offlineInbox = useOfflineInbox(companyId, can('ventas.ver_todas'))
+  const offlineToReview = (offlineInbox.data ?? []).filter(needsReview).length
+
   type Aviso = { text: string; to?: string; tone: 'warn' | 'info' }
   const avisos: Aviso[] = []
   const a = alerts.data
@@ -122,6 +126,7 @@ export default function DashboardPage() {
   if (a?.por_vencer) avisos.push({ text: `Hay ${a.por_vencer} lotes por vencer en 30 días.`, to: '/lotes?f=por_vencer', tone: 'warn' })
   if (a?.vencidos) avisos.push({ text: `Hay ${a.vencidos} lotes caducados con existencia.`, to: '/lotes?f=vencidos', tone: 'warn' })
   if (overdue.data?.length) avisos.push({ text: `${overdue.data.length} clientes con crédito vencido (${formatMoney(overdue.data.reduce((t, r) => t + Number(r.overdue), 0), money)}).`, to: '/cxc?f=morosos', tone: 'warn' })
+  if (offlineToReview) avisos.push({ text: `${offlineToReview} ventas hechas sin conexión necesitan revisión.`, to: '/ventas/sin-conexion', tone: 'warn' })
   if (security.data) avisos.push({ text: `${security.data} intentos no autorizados en las últimas 24 h.`, to: '/bitacora?tipo=security', tone: 'warn' })
 
   function refresh() { void qc.invalidateQueries() }

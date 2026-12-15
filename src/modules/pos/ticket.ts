@@ -94,7 +94,7 @@ function itemsHtml(items: Item[], money: MoneySettings) {
 
 /** HTML del ticket de venta (separado de la consulta para poder previsualizarlo). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function saleTicketHtml(h: Header, sale: any, cashier: { full_name?: string; email?: string } | null, money: MoneySettings, opts: { copy?: boolean } = {}) {
+export function saleTicketHtml(h: Header, sale: any, cashier: { full_name?: string; email?: string } | null, money: MoneySettings, opts: { copy?: boolean; offline?: boolean } = {}) {
   const tz = String(h.settings.timezone ?? 'America/Managua')
   const items = [...(sale.sale_items as Item[] & { line_no: number }[])].sort((a, b) => a.line_no - b.line_no)
   const pays = sale.sale_payments as Array<{ amount: number; reference: string | null; kind?: string; currency?: string; foreign_amount?: number | null; exchange_rate?: number | null; payment_methods: { name: string } | null }>
@@ -105,6 +105,7 @@ export function saleTicketHtml(h: Header, sale: any, cashier: { full_name?: stri
   const body = `
     ${opts.copy ? '<div class="c b">*** REIMPRESIÓN ***</div>' : ''}
     ${sale.status === 'anulada' ? '<div class="c b">*** ANULADA ***</div>' : ''}
+    ${opts.offline ? '<div class="c b">*** VENTA SIN CONEXIÓN ***</div><div class="c">NÚMERO PROVISIONAL</div>' : ''}
     <div>${sale.doc_type === 'factura' ? 'FACTURA' : 'TICKET'} # ${esc(sale.number)}</div>
     <div>CAJA # ${esc(sale.registers?.code)}</div>
     <div>CAJERO: ${esc(cashier?.full_name || displayLogin(cashier?.email))}</div>
@@ -286,4 +287,34 @@ export async function printLayaway(layawayId: string, money: MoneySettings, opts
     <div class="c">CONSERVE ESTE COMPROBANTE PARA RETIRAR SU MERCANCÍA</div>
     <div class="sign">FIRMA DEL CLIENTE</div>`
   printHtml(frame(h, l.number, body))
+}
+
+/** Corte provisional de las ventas hechas sin conexión en esta computadora. */
+export function printProvisionalCut(h: Header, d: {
+  session: number; register: string; cashier: string; openedAt: string; now: string
+  count: number; total: number; cashNio: number; usd: number; methods: Array<{ name: string; amount: number; usd: number }>
+  pending: number; expectedBefore: number | null
+}, money: MoneySettings) {
+  const tz = String(h.settings.timezone ?? 'America/Managua')
+  const row = (a: string, b: number) => `<tr><td>${esc(a)}</td><td class="r">${formatMoney(b, money)}</td></tr>`
+  const body = `
+    <div class="c b">CORTE PROVISIONAL · SIN CONEXIÓN</div>
+    <div>CAJA: ${esc(d.register)} · TURNO ${d.session}</div>
+    <div>CAJERO: ${esc(d.cashier)}</div>
+    <div>APERTURA: ${esc(formatDateTime(d.openedAt, tz))}</div>
+    <div>IMPRESO: ${esc(formatDateTime(d.now, tz))}</div>
+    <hr><div class="b">VENTAS SIN CONEXIÓN EN ESTA COMPUTADORA</div><table>
+      <tr><td>VENTAS</td><td class="r">${d.count}</td></tr>
+      ${d.methods.map((m) => row(m.name + (m.usd ? ` (US$ ${m.usd.toFixed(2)})` : ''), m.amount)).join('')}
+      <tr class="grand"><td>TOTAL</td><td class="r">${formatMoney(d.total, money)}</td></tr>
+    </table><hr><table>
+      ${d.expectedBefore != null ? row('EFECTIVO C$ AL PERDER LA CONEXIÓN', d.expectedBefore) : ''}
+      ${row('EFECTIVO C$ SIN CONEXIÓN (NETO DE CAMBIO)', d.cashNio)}
+      ${d.expectedBefore != null ? `<tr class="grand"><td>EFECTIVO C$ ESPERADO</td><td class="r">${formatMoney(d.expectedBefore + d.cashNio, money)}</td></tr>` : ''}
+      ${d.usd ? `<tr><td>DÓLARES RECIBIDOS SIN CONEXIÓN</td><td class="r">US$ ${d.usd.toFixed(2)}</td></tr>` : ''}
+    </table><hr>
+    <div>PENDIENTES DE ENVIAR: ${d.pending}</div>
+    <div class="pre">Este corte es provisional. El corte oficial se hace cuando vuelva el internet y se envíen las ventas.</div>
+    <br><br><div class="c">_______________________<br>Firma</div>`
+  printHtml(frame(h, 'Corte provisional', body))
 }

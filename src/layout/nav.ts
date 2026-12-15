@@ -3,8 +3,7 @@ import {
   DollarSign, FileSpreadsheet, FileText, HandCoins, History, Landmark, LayoutGrid, MonitorSmartphone, Package, PackageMinus,
   PackagePlus, Percent, Printer, Receipt, ReceiptText, RotateCcw, Ruler, ScanBarcode, ScrollText, Settings, ShieldAlert,
   ShieldCheck, ShoppingBag, ShoppingCart, SlidersHorizontal, Store, Tags, TrendingDown, TrendingUp, Truck, UserCog, UserPlus,
-  Users, Wallet, Warehouse, type LucideIcon,
-} from 'lucide-react'
+  Users, Wallet, Warehouse, type LucideIcon, CloudOff } from 'lucide-react'
 
 /** Fase del plan que ya está en producción. Los botones de fases posteriores se muestran deshabilitados. */
 export const CURRENT_PHASE = 5
@@ -62,6 +61,7 @@ export const PANEL: PanelTab[] = [
       { label: 'Cotizaciones guardadas', icon: FileText, color: 'text-orange-600', to: '/cotizaciones', perms: ['pos.cotizar'], phase: 3 },
       { label: 'Cortes de caja', icon: Calculator, color: 'text-blue-700', to: '/caja/corte', perms: ['caja.cerrar'], phase: 3 },
       { label: 'Entradas y salidas de efectivo', icon: Coins, color: 'text-indigo-600', to: '/caja/movimientos', perms: ['caja.movimientos'], phase: 3 },
+      { label: 'Ventas sin conexión', icon: CloudOff, color: 'text-amber-600', to: '/ventas/sin-conexion', perms: ['ventas.ver_todas'], phase: 3 },
       { label: 'Devoluciones', icon: RotateCcw, color: 'text-rose-600', to: '/ventas?devolver=1', perms: ['devoluciones.crear'], phase: 3 },
       { label: 'Reimpresión de tickets', icon: Printer, color: 'text-sky-600', to: '/ventas', perms: ['ventas.reimprimir'], phase: 3 },
       { label: 'Clientes', icon: Users, color: 'text-orange-500', to: '/clientes', perms: ['clientes.ver'], phase: 3 },

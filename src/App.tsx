@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from '@/auth/AuthProvider'
 import { useCompany } from '@/context/CompanyProvider'
@@ -12,6 +12,11 @@ import ForgotPasswordPage from '@/modules/auth/ForgotPasswordPage'
 import ResetPasswordPage from '@/modules/auth/ResetPasswordPage'
 import CreateCompanyPage from '@/modules/onboarding/CreateCompanyPage'
 import SistemaCerradoPage from '@/modules/auth/SistemaCerradoPage'
+import { OfflinePos } from '@/modules/offline/OfflinePos'
+import { useOnline } from '@/modules/offline/connectivity'
+import { snapshotUsable } from '@/modules/offline/logic'
+import { useAutoSync, useSnapshot } from '@/modules/offline/sync'
+import { UpdateBanner } from '@/modules/offline/UpdateBanner'
 
 const DashboardPage = lazy(() => import('@/modules/dashboard/DashboardPage'))
 const EmpresaPage = lazy(() => import('@/modules/empresa/EmpresaPage'))
@@ -59,6 +64,7 @@ const GananciasPage = lazy(() => import('@/modules/reportes/GananciasPage'))
 const ResultadosPage = lazy(() => import('@/modules/reportes/ResultadosPage'))
 const InventarioValorPage = lazy(() => import('@/modules/reportes/InventarioValorPage'))
 const FacturasPage = lazy(() => import('@/modules/ventas/FacturasPage'))
+const SinConexionPage = lazy(() => import('@/modules/ventas/SinConexionPage'))
 const EtiquetasPage = lazy(() => import('@/modules/productos/EtiquetasPage'))
 const RespaldoPage = lazy(() => import('@/modules/empresa/RespaldoPage'))
 
@@ -101,6 +107,7 @@ function Private() {
           <Route path="/caja/corte" element={guard(['caja.cerrar', 'caja.cerrar_ajena', 'reportes.ventas'], <CortePage />)} />
           <Route path="/caja/movimientos" element={guard(['caja.movimientos'], <MovimientosPage />)} />
           <Route path="/ventas" element={guard(['ventas.ver', 'ventas.ver_todas'], <VentasPage />)} />
+          <Route path="/ventas/sin-conexion" element={guard(['ventas.ver_todas'], <SinConexionPage />)} />
           <Route path="/cotizaciones" element={guard(['pos.cotizar'], <CotizacionesPage />)} />
           <Route path="/clientes" element={guard(['clientes.ver'], <ClientesPage />)} />
           <Route path="/cxc" element={guard(['cxc.ver'], <CarteraPage />)} />
@@ -135,6 +142,14 @@ function Private() {
 
 export default function App() {
   const { session, loading, recovering } = useAuth()
+  const online = useOnline()
+  const snap = useSnapshot()
+  useAutoSync(session?.user.id)
+  // Modo sin conexión: entra solo al perderse el internet (si esta computadora tiene un
+  // turno abierto con copia vigente) y sale cuando el cajero lo decide, para no perder
+  // la venta que está haciendo.
+  const [offlineMode, setOfflineMode] = useState(false)
+  useEffect(() => { if (!online && snapshotUsable(snap)) setOfflineMode(true) }, [online, snap])
   if (!supabaseConfigured) {
     return (
       <div className="mx-auto mt-20 max-w-lg p-4">
@@ -142,9 +157,13 @@ export default function App() {
       </div>
     )
   }
+  if (offlineMode && snapshotUsable(snap)) {
+    return <><UpdateBanner /><OfflinePos snap={snap} onExit={online ? () => setOfflineMode(false) : undefined} /></>
+  }
   if (loading) return <Spinner />
   return (
     <HashRouter>
+      <UpdateBanner />
       {recovering ? (
         <ResetPasswordPage />
       ) : session ? (

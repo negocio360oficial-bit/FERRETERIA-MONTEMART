@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { useQueryClient } from '@tanstack/react-query'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
+import { useOnline } from '@/modules/offline/connectivity'
+import { deactivateSnapshot } from '@/modules/offline/storage'
 
 type AuthState = {
   session: Session | null
@@ -31,6 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const id = s?.user?.id ?? null
       if (userIdRef.current && userIdRef.current !== id) {
         queryClient.clear()
+        // La copia para vender sin conexión era del usuario anterior: ya no sirve.
+        void deactivateSnapshot().catch(() => undefined)
         // Al cerrar sesión se vuelve al inicio; si pasa directo a otro usuario, se queda.
         if (!id && window.location.hash !== '#/') window.location.hash = '#/'
       }
@@ -48,6 +52,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
     return () => sub.subscription.unsubscribe()
   }, [queryClient])
+
+  // Si la sesión no se pudo recuperar sin internet, se vuelve a intentar al regresar la conexión.
+  const online = useOnline()
+  useEffect(() => {
+    if (!online || session || loading) return
+    void supabase.auth.getSession().then(({ data }) => { if (data.session) setSession(data.session) })
+  }, [online, session, loading])
 
   const value = useMemo<AuthState>(
     () => ({

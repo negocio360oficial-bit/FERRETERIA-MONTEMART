@@ -9,6 +9,8 @@ import { useAuth } from '@/auth/AuthProvider'
 import { supabase } from '@/lib/supabase'
 import { cx, Select, useConfirm, useToast } from '@/components/ui'
 import { assertRpcOk, friendlyError } from '@/lib/errors'
+import { unsentBeforeLeaving } from '@/modules/offline/sync'
+import { deactivateSnapshot } from '@/modules/offline/storage'
 
 /** Título de la sección según la ruta (se toma de los botones del panel). */
 function sectionTitle(pathname: string) {
@@ -119,7 +121,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isHome = location.pathname === '/'
 
   async function logout() {
+    if (user) {
+      const left = await unsentBeforeLeaving(user.id)
+      if (left.pending) {
+        await confirm({ title: 'Ventas sin enviar', message: `Hay ${left.pending} venta(s) hechas sin conexión que todavía no llegan al servidor. Espere a que vuelva el internet y se envíen antes de cerrar sesión; si cierra ahora no se podrán enviar.`, confirmText: 'Entendido' })
+        return
+      }
+    }
     if (!(await confirm({ title: 'Cerrar sesión', message: '¿Desea cerrar su sesión?', confirmText: 'Cerrar sesión' }))) return
+    await deactivateSnapshot().catch(() => undefined)
     await supabase.rpc('log_client_event', { p_company: company?.company_id ?? null, p_action: 'cierre_sesion' })
     sessionStorage.clear()
     await signOut()

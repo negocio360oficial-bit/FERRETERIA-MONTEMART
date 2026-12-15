@@ -10,6 +10,8 @@ import { Badge, Button, Card, DataTable, ErrorBox, Field, Input, PageHeader, Spi
 import { rpc, sessionSummary, USD, usePosSettings, type CashSession, type SessionSummary } from '@/modules/pos/api'
 import { printCashCut } from '@/modules/pos/ticket'
 import { TipoCambioCard } from './TipoCambio'
+import { unsentBeforeLeaving } from '@/modules/offline/sync'
+import { deactivateSnapshot } from '@/modules/offline/storage'
 
 /** Corte de caja: resumen del turno abierto, conteo, cierre e historial. */
 export default function CortePage() {
@@ -59,6 +61,10 @@ export default function CortePage() {
     const diff = n - Number(summary.data?.expected_cash ?? 0)
     const u = showUsd ? Number(countedUsd.replace(',', '.')) : 0
     if (showUsd && (countedUsd.trim() === '' || !Number.isFinite(u) || u < 0)) return setErr('Indique los dólares contados (escriba 0 si no hay)')
+    if (user && current.user_id === user.id) {
+      const left = await unsentBeforeLeaving(user.id, current.id)
+      if (left.pending) return setErr(`Hay ${left.pending} venta(s) de este turno hechas sin conexión que todavía no llegan al servidor. Cierre el turno cuando se hayan enviado (necesita internet).`)
+    }
     const diffUsd = u - Number(summary.data?.expected_usd ?? 0)
     const usdText = showUsd ? ` Dólares: esperado ${formatMoney(summary.data?.expected_usd, USD)} · contado ${formatMoney(u, USD)} · diferencia ${formatMoney(diffUsd, USD)}.` : ''
     if (!(await confirm({ title: 'Cerrar turno', message: `Córdobas: esperado ${formatMoney(summary.data?.expected_cash, money)} · contado ${formatMoney(n, money)} · diferencia ${formatMoney(diff, money)}.${usdText} El cierre no se puede deshacer.`, confirmText: 'Cerrar turno' }))) return
@@ -66,6 +72,7 @@ export default function CortePage() {
     try {
       await rpc('close_cash_session', { p_session: current.id, p_counted_cash: n, p_notes: notes, p_counted_usd: showUsd ? u : null })
       toast.success(`Turno ${current.number} cerrado`)
+      if (current.user_id === user?.id) await deactivateSnapshot().catch(() => undefined) // la copia para vender sin conexión era de este turno
       await qc.invalidateQueries({ queryKey: ['cash_sessions'] }); await qc.invalidateQueries({ queryKey: ['my_session'] })
       // El panel principal (cajas activas y ventas de turnos abiertos) debe dejar de mostrar el turno cerrado.
       void qc.invalidateQueries({ queryKey: ['open_sessions'] }); void qc.invalidateQueries({ queryKey: ['dash_stats'] })
