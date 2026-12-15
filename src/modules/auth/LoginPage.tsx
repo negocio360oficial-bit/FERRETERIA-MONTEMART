@@ -5,6 +5,7 @@ import { Button, ErrorBox, Field, Input } from '@/components/ui'
 import { friendlyError } from '@/lib/errors'
 import { loginToEmail } from '@/lib/usuario'
 import { AuthLayout } from './AuthLayout'
+import { DownloadWindowsLink } from '@/lib/desktop'
 
 export default function LoginPage() {
   const { signIn } = useAuth()
@@ -35,6 +36,9 @@ export default function LoginPage() {
         <Button type="submit" loading={busy} className="w-full">Ingresar</Button>
         <Link to="/recuperar" className="text-center text-sm text-brand-700 hover:underline">¿Olvidó su contraseña?</Link>
       </form>
+      <div className="mt-5 border-t border-slate-200 pt-4 text-center">
+        <DownloadWindowsLink className="text-sm font-medium text-emerald-700" />
+      </div>
     </AuthLayout>
   )
 }

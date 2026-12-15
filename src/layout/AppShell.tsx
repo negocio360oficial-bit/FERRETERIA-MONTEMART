@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase'
 import { cx, Select, useConfirm, useToast } from '@/components/ui'
 import { assertRpcOk, friendlyError } from '@/lib/errors'
 import { unsentBeforeLeaving } from '@/modules/offline/sync'
+import { DownloadWindowsLink, isDesktopApp } from '@/lib/desktop'
 import { deactivateSnapshot } from '@/modules/offline/storage'
 
 /** Título de la sección según la ruta (se toma de los botones del panel). */
@@ -205,7 +206,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <span className="hidden sm:inline">SUCURSAL: {branch?.name}</span>
         <span className="hidden sm:inline">|</span>
         <span className="flex items-center gap-1"><User className="size-3" /> {displayLogin(user?.email)} · {company?.role_name}</span>
-        <span className={cx('ml-auto flex items-center gap-1', online ? 'text-emerald-700' : 'font-semibold text-red-600')}>
+        <DownloadWindowsLink compact className="ml-auto hidden text-emerald-700 md:inline-flex" />
+        <span className={cx(isDesktopApp() ? 'ml-auto' : 'md:ml-0 ml-auto', 'flex items-center gap-1', online ? 'text-emerald-700' : 'font-semibold text-red-600')}>
           {online ? <Wifi className="size-3" /> : <WifiOff className="size-3" />} {online ? 'En línea' : 'Sin conexión'}
         </span>
         <span>|</span>

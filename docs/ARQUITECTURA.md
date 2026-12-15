@@ -308,3 +308,12 @@ Decisión del cliente (dic. 2026): si se cae el internet, cada caja sigue vendie
 11. **Impresoras**: modelo de las impresoras térmicas (80 o 58 mm) y si hay gaveta de dinero.
 12. **Módulos opcionales**: ¿usan apartados, arrendamiento de maquinaria, servicios periódicos o promociones?
 13. **Dominio**: hoy en `negocio360oficial-bit.github.io/FERRETERIA-MONTEMART`; ¿se usará un dominio propio más adelante?
+
+## 10. Programa de Windows
+
+* `desktop/`: programa de Windows (Electron) que abre el sistema oficial (`https://negocio360oficial-bit.github.io/FERRETERIA-MONTEMART/`) en su propia ventana. No contiene claves ni datos: es el mismo sistema web, con la misma seguridad del servidor (RLS y RPC). Gracias al *service worker*, después de abrirse una vez con internet también abre y vende sin conexión.
+* Se identifica con `MonteMartEscritorio/<versión>` en el *user agent*; la página oculta el enlace de descarga dentro del programa (`src/lib/desktop.tsx`).
+* Solo abre páginas del sistema; cualquier otro enlace va al navegador. Sin permisos de cámara, micrófono, ubicación ni notificaciones. Sin internet y sin copia guardada muestra «Reintentar».
+* Compilar (Linux, sin Wine): `cd desktop && npm install && npm run dist` → `desktop/release/FerreteriaMonteMart-Setup.exe`. Instala para el usuario (sin administrador) en `%LOCALAPPDATA%\Programs\Ferreteria MonteMart`, con accesos directos y desinstalador. Al desinstalar se conservan los datos del programa (pueden tener ventas sin enviar).
+* Publicación: *release* de GitHub con el archivo `FerreteriaMonteMart-Setup.exe`; el enlace «Descargar programa para Windows» apunta a `releases/latest/download/FerreteriaMonteMart-Setup.exe`.
+* El instalador no está firmado digitalmente: Windows SmartScreen puede mostrar «Windows protegió su PC» → «Más información» → «Ejecutar de todas formas». Para quitar el aviso se necesita un certificado de firma de código.

@@ -1,0 +1,50 @@
+{
+  "name": "montemart-escritorio",
+  "productName": "Ferretería MonteMart",
+  "version": "1.0.0",
+  "description": "Programa de Windows del sistema de Ferretería MonteMart",
+  "author": "Ferretería MonteMart",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win dir --x64 --publish never && node make-installer.js"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "resedit": "^2.0.3"
+  },
+  "build": {
+    "appId": "ni.montemart.ferreteria",
+    "productName": "Ferretería MonteMart",
+    "executableName": "FerreteriaMonteMart",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "afterPack": "./after-pack.js",
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "electronLanguages": [
+      "es",
+      "es-419",
+      "en-US"
+    ]
+  }
+}
