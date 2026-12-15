@@ -103,11 +103,13 @@ await grabar({
     } },
 
     // ================= PUNTO DE VENTA
-    { voz: 'Ahora el punto de venta con más detalle. Abrimos un turno en la Caja 2.', accion: async (ui) => {
+    { voz: 'Ahora el punto de venta con más detalle. Abrimos un turno en la Caja 2: se elige la caja, el fondo, y quien la atiende escribe su usuario y contraseña.', accion: async (ui) => {
       await abrir(ui, 'Ventas', 'Punto de venta'); await ui.page.getByText('Abrir turno de caja').first().waitFor()
       await ui.select(label(ui, 'Caja'), 'CAJA2')
       await ui.type(label(ui, 'Fondo inicial en córdobas (C$)'), '500')
       await ui.type(label(ui, 'Fondo inicial en dólares (US$)'), '0')
+      await ui.type(label(ui, 'Usuario del cajero'), 'admin@ferreteria.demo')
+      await ui.type(label(ui, 'Contraseña del cajero'), ui.PASSWORD)
       await ui.click(btn(ui, 'Abrir turno')); await ui.page.getByPlaceholder(/Escanee o escriba/).waitFor()
       await ui.check(ui.page.getByLabel('Imprimir al cobrar'), false)
     } },

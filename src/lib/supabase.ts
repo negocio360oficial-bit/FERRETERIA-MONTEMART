@@ -16,3 +16,18 @@ export const supabaseConfigured = Boolean(url && anonKey)
 export const supabase = createClient(url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
 })
+
+/**
+ * Cliente aislado (sin guardar sesión) para comprobar el usuario y la contraseña de
+ * otra persona —por ejemplo, el cajero que abre un turno— sin tocar la sesión del equipo.
+ */
+export function isolatedClient() {
+  return createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'montemart-verificacion' },
+  })
+}
+
+/** Cierra en el servidor una sesión concreta (solo esa), con su token de acceso. */
+export async function revokeSession(accessToken: string) {
+  await fetch(`${url}/auth/v1/logout?scope=local`, { method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` } }).catch(() => undefined)
+}

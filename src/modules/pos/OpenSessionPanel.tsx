@@ -2,14 +2,25 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Lock } from 'lucide-react'
 import { useActiveCompany } from '@/context/CompanyProvider'
-import { supabase } from '@/lib/supabase'
-import { friendlyError } from '@/lib/errors'
+import { isolatedClient, revokeSession, supabase } from '@/lib/supabase'
+import { assertRpcOk, friendlyError } from '@/lib/errors'
+import { loginToEmail } from '@/lib/usuario'
+import { useAuth } from '@/auth/AuthProvider'
 import { Button, Card, ErrorBox, Field, Input, Select, Spinner } from '@/components/ui'
-import { rpc, usdReady, usePosSettings } from './api'
+import { usdReady, usePosSettings } from './api'
 
-/** Apertura de turno: elegir caja de la sucursal y fondo inicial. */
+/**
+ * Apertura de turno: caja, fondo inicial y el usuario y la contraseña del cajero.
+ * Las credenciales se comprueban en Supabase Auth con un cliente aislado y el turno
+ * se abre CON LA SESIÓN DEL CAJERO (el servidor valida su permiso y su sucursal).
+ * Si quien abre es otra persona, el equipo pasa a la sesión del cajero y la sesión
+ * anterior se cierra en el servidor.
+ */
 export function OpenSessionPanel({ onOpened }: { onOpened: () => void }) {
-  const { companyId, branch, can } = useActiveCompany()
+  const { companyId, branch } = useActiveCompany()
+  const { session } = useAuth()
+  const [usuario, setUsuario] = useState('')
+  const [clave, setClave] = useState('')
   const settings = usePosSettings(companyId)
   const withUsd = usdReady(settings.data)
   const [reg, setReg] = useState('')
@@ -30,17 +41,45 @@ export function OpenSessionPanel({ onOpened }: { onOpened: () => void }) {
       return (r.data ?? []).map((x) => ({ ...x, busy: busyIds.has(x.id) }))
     },
   })
-  if (!can('caja.abrir')) {
-    return <Card className="mx-auto mt-10 max-w-lg"><p>No tiene un turno de caja abierto y su rol no permite abrir turnos. Pida a un cajero o supervisor que abra la caja.</p></Card>
-  }
   async function open() {
     const n = Number(amount.replace(',', '.'))
     if (!reg) return setErr('Seleccione la caja')
     if (!Number.isFinite(n) || n < 0) return setErr('Fondo inicial no válido')
     const u = withUsd ? Number(usd.replace(',', '.')) : 0
     if (!Number.isFinite(u) || u < 0) return setErr('Fondo en dólares no válido')
+    if (!usuario.trim() || !clave) return setErr('Escriba el usuario y la contraseña del cajero')
     setBusy(true); setErr(null)
-    try { await rpc('open_cash_session', { p_register: reg, p_opening_amount: n, p_opening_usd: u }); onOpened() } catch (e) { setErr(friendlyError(e)) } finally { setBusy(false) }
+    const c = isolatedClient()
+    try {
+      const { data: signed, error: authErr } = await c.auth.signInWithPassword({ email: loginToEmail(usuario), password: clave })
+      if (authErr || !signed.session) {
+        setErr(authErr?.status === 400 || !signed.session ? 'Usuario o contraseña del cajero incorrectos' : friendlyError(authErr))
+        return
+      }
+      try {
+        const { data, error } = await c.rpc('open_cash_session', { p_register: reg, p_opening_amount: n, p_opening_usd: u })
+        if (error) throw error
+        assertRpcOk(data)
+      } catch (e) {
+        await c.auth.signOut({ scope: 'local' })
+        setErr(friendlyError(e))
+        return
+      }
+      if (signed.user.id === session?.user.id) {
+        await c.auth.signOut({ scope: 'local' }) // la misma persona: se queda con su sesión
+        onOpened()
+        return
+      }
+      // Otra persona: el equipo queda con la sesión del cajero dueño del turno.
+      const previous = session?.access_token
+      const { error: swErr } = await supabase.auth.setSession({ access_token: signed.session.access_token, refresh_token: signed.session.refresh_token })
+      if (swErr) throw swErr
+      if (previous) await revokeSession(previous)
+    } catch (e) {
+      setErr(friendlyError(e))
+    } finally {
+      setBusy(false); setClave('')
+    }
   }
   return (
     <Card title="Abrir turno de caja" className="mx-auto mt-10 max-w-md">
@@ -59,6 +98,12 @@ export function OpenSessionPanel({ onOpened }: { onOpened: () => void }) {
               {(id) => <Input id={id} inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} onFocus={(e) => e.target.select()} />}
             </Field>
           )}
+          <Field label="Usuario del cajero" hint="El turno queda a nombre de quien escriba aquí su usuario (o correo) y contraseña">
+            {(id) => <Input id={id} value={usuario} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setUsuario(e.target.value.replace(/\s/g, '').toLowerCase())} />}
+          </Field>
+          <Field label="Contraseña del cajero">
+            {(id) => <Input id={id} type="password" value={clave} autoComplete="new-password" onChange={(e) => setClave(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void open() }} />}
+          </Field>
           <Button loading={busy} icon={<Lock className="size-4" />} onClick={() => void open()}>Abrir turno</Button>
         </div>
       )}

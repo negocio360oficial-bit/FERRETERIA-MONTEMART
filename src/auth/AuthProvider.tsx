@@ -23,32 +23,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const userIdRef = useRef<string | null | undefined>(undefined)
 
-  // Al cambiar de usuario (cierre de sesión o entrada de otra persona en el mismo equipo)
-  // se descarta la caché de consultas y se vuelve al inicio: así nadie ve datos,
-  // permisos ni la última pantalla de la sesión anterior.
   useEffect(() => {
-    const id = session?.user?.id ?? null
-    if (loading) return
-    // Solo cuando sale (o cambia) un usuario con sesión: limpiar al entrar cortaría
-    // las consultas en curso del nuevo usuario.
-    if (userIdRef.current && userIdRef.current !== id) {
-      queryClient.clear()
-      if (window.location.hash !== '#/') window.location.hash = '#/'
+    // Al cambiar de usuario (cierre de sesión, o el cajero que abre turno en el mismo
+    // equipo) se descarta la caché ANTES de mostrar al nuevo usuario: nadie ve datos,
+    // permisos ni pantallas del anterior, y las consultas del nuevo no se interrumpen.
+    const track = (s: Session | null) => {
+      const id = s?.user?.id ?? null
+      if (userIdRef.current && userIdRef.current !== id) {
+        queryClient.clear()
+        // Al cerrar sesión se vuelve al inicio; si pasa directo a otro usuario, se queda.
+        if (!id && window.location.hash !== '#/') window.location.hash = '#/'
+      }
+      userIdRef.current = id
     }
-    userIdRef.current = id
-  }, [session?.user?.id, loading, queryClient])
-
-  useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
+      if (userIdRef.current === undefined) track(data.session)
       setSession(data.session)
       setLoading(false)
     })
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       if (event === 'PASSWORD_RECOVERY') setRecovering(true)
+      track(s)
       setSession(s)
     })
     return () => sub.subscription.unsubscribe()
-  }, [])
+  }, [queryClient])
 
   const value = useMemo<AuthState>(
     () => ({

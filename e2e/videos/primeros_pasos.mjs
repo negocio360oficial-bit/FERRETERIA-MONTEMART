@@ -168,10 +168,14 @@ await grabar({
     { voz: 'Todo listo para vender. Toque Punto de venta. Lo primero es abrir el turno de caja.', accion: async (ui) => {
       await panel(ui); await ui.click(tab(ui, 'Ventas')); await ui.click(tile(ui, 'Punto de venta')); await ui.page.getByText('Abrir turno de caja').first().waitFor()
     } },
-    { voz: 'Elija la caja y cuente el dinero con que empieza: los córdobas y los dólares por separado. Presione Abrir turno.', accion: async (ui) => {
+    { voz: 'Elija la caja y cuente el dinero con que empieza: los córdobas y los dólares por separado.', accion: async (ui) => {
       await ui.select(label(ui, 'Caja'), 'CAJA1')
       await ui.type(label(ui, 'Fondo inicial en córdobas (C$)'), '1000')
       await ui.type(label(ui, 'Fondo inicial en dólares (US$)'), '20')
+    } },
+    { voz: 'Abajo, quien va a atender la caja escribe su usuario y su contraseña: el turno queda a su nombre. Si es un cajero distinto, el sistema pasa a su sesión. Hoy la abre el administrador. Presione Abrir turno.', accion: async (ui) => {
+      await ui.type(label(ui, 'Usuario del cajero'), 'admin@ferreteria.demo')
+      await ui.type(label(ui, 'Contraseña del cajero'), ui.PASSWORD)
       await ui.click(ui.page.getByRole('button', { name: 'Abrir turno' }))
       await ui.page.getByPlaceholder(/Escanee o escriba/).waitFor()
     } },

@@ -101,7 +101,8 @@ try {
     await page.getByRole('button', { name: 'Ingresar' }).click()
     await page.getByText(/incorrect|inválid|credenciales/i).first().waitFor({ timeout: 10000 }).then(() => ok(true, 'Contraseña equivocada no entra'), () => ok(false, 'Contraseña equivocada no entra'))
 
-    await login(page, 'cajero@e2e.local')
+    // La dueña está en el equipo; el turno lo abre el cajero con SU usuario y contraseña.
+    await login(page, 'dueno@e2e.local')
     await page.goto('http://app.local/index.html#/pos')
     await page.getByRole('heading', { name: 'Abrir turno de caja' }).or(page.getByText('Abrir turno de caja')).first().waitFor()
     await page.getByLabel('Caja').selectOption({ label: 'CAJA1 · Caja 1' }).catch(async () => {
@@ -110,8 +111,18 @@ try {
     await page.getByLabel('Fondo inicial en córdobas (C$)').fill('500')
     await page.getByLabel('Fondo inicial en dólares (US$)').fill('10')
     await page.getByRole('button', { name: 'Abrir turno' }).click()
+    await page.getByText('Escriba el usuario y la contraseña del cajero').waitFor({ timeout: 5000 }).then(() => ok(true, 'Abrir turno exige usuario y contraseña del cajero'), () => ok(false, 'Abrir turno exige usuario y contraseña del cajero'))
+    await page.getByLabel('Usuario del cajero').fill('cajero@e2e.local')
+    await page.getByLabel('Contraseña del cajero').fill('equivocada')
+    await page.getByRole('button', { name: 'Abrir turno' }).click()
+    await page.getByText('Usuario o contraseña del cajero incorrectos').waitFor({ timeout: 10000 }).then(() => ok(true, 'Contraseña de cajero equivocada no abre turno'), () => ok(false, 'Contraseña de cajero equivocada no abre turno'))
+    ok(sql("select count(*) from public.cash_sessions where status = 'abierto'") === '0', 'Con credenciales equivocadas no se creó ningún turno')
+    await page.getByLabel('Contraseña del cajero').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Abrir turno' }).click()
     const search = page.getByPlaceholder(/Escanee o escriba/)
-    await search.waitFor()
+    await search.waitFor().catch(async (e) => { await page.screenshot({ path: process.env.E2E_SHOT ?? '/dev/null' }); throw e })
+    ok(sql(`select user_id from public.cash_sessions where status = 'abierto'`) === USERS['cajero@e2e.local'].id, 'El turno quedó a nombre del cajero')
+    ok(await page.getByText(/cajero@e2e\.local · /).count() > 0, 'El equipo pasó a la sesión del cajero')
     ok(sql("select opening_amount || '/' || opening_usd from public.cash_sessions where status = 'abierto'") === '500.00/10.00', 'Turno abierto con C$ 500 y US$ 10')
 
     // No se vende sin existencia (hay 2 martillos).
