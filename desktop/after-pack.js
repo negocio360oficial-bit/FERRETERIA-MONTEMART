@@ -4,6 +4,11 @@ const path = require('node:path')
 
 exports.default = async function afterPack(ctx) {
   if (ctx.electronPlatformName !== 'win32') return
+  // Componentes de Chromium que el sistema no usa (WebGPU y Vulkan por software): el instalador
+  // debe pesar menos de 100 MB para publicarse en GitHub Pages.
+  for (const f of ['dxcompiler.dll', 'dxil.dll', 'vk_swiftshader.dll', 'vk_swiftshader_icd.json', 'vulkan-1.dll']) {
+    fs.rmSync(path.join(ctx.appOutDir, f), { force: true })
+  }
   const ResEdit = await import('resedit')
   const { NtExecutable, NtExecutableResource, Resource, Data } = ResEdit
   const info = ctx.packager.appInfo

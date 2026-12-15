@@ -26,6 +26,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
+  if (url.pathname.includes('/descargas/')) return // instalador de Windows: directo de internet
   // Páginas: primero internet (para ver cambios); sin internet, la copia guardada.
   if (req.mode === 'navigate') {
     event.respondWith((async () => {

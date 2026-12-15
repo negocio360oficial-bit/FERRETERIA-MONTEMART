@@ -2,8 +2,8 @@
 import { Download } from 'lucide-react'
 import { cx } from '@/components/ui'
 
-/** El instalador se publica como «release» del repositorio en GitHub. */
-export const WINDOWS_DOWNLOAD_URL = 'https://github.com/negocio360oficial-bit/FERRETERIA-MONTEMART/releases/latest/download/FerreteriaMonteMart-Setup.exe'
+/** El instalador se publica junto con el sistema (carpeta descargas/ de GitHub Pages). */
+export const WINDOWS_DOWNLOAD_URL = 'https://negocio360oficial-bit.github.io/FERRETERIA-MONTEMART/descargas/FerreteriaMonteMart-Setup.exe'
 
 /** true dentro del programa de Windows (agrega «MonteMartEscritorio/x.y.z» a su identificación). */
 export const isDesktopApp = () => typeof navigator !== 'undefined' && /MonteMartEscritorio\//.test(navigator.userAgent)

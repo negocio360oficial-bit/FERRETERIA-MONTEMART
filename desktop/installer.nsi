@@ -3,6 +3,7 @@
 ; se instala para el usuario en %LOCALAPPDATA%\Programs.
 Unicode true
 SetCompressor /SOLID lzma
+SetCompressorDictSize 64
 RequestExecutionLevel user
 !include "MUI2.nsh"
 !include "x64.nsh"
