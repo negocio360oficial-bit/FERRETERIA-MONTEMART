@@ -92,6 +92,7 @@ export async function grabar({ nombre, titulo, pasos, viewport = { width: 1280, 
   const browser = await chromium.launch()
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1.5, locale: 'es-NI', timezoneId: 'America/Managua' })
   const blocked = []
+  const net = { cut: false } // simula la caída del internet (el sitio sigue abriendo, el servidor no responde)
   await ctx.route('**/*', (route) => handle(route).catch((e) => { if (!/disposed|closed/i.test(String(e?.message))) console.log('error del servidor de pruebas:', e?.message) }))
   async function handle(route) {
     const req = route.request()
@@ -102,6 +103,7 @@ export async function grabar({ nombre, titulo, pasos, viewport = { width: 1280, 
       catch { return route.fulfill({ status: 404, body: 'no encontrado' }) }
     }
     if (url.host === 'e2e.local') {
+      if (net.cut) return route.abort('internetdisconnected')
       if (url.pathname.startsWith('/rest/v1/')) {
         const headers = { ...req.headers() }
         delete headers.host
@@ -170,6 +172,7 @@ export async function grabar({ nombre, titulo, pasos, viewport = { width: 1280, 
   // Herramientas para los guiones.
   const ui = {
     page, sql, PASSWORD,
+    internet(on) { net.cut = !on },
     async move(loc) {
       await loc.first().scrollIntoViewIfNeeded().catch(() => {})
       const b = await loc.first().boundingBox()
