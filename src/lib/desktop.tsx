@@ -5,8 +5,16 @@ import { cx } from '@/components/ui'
 /** El instalador se publica junto con el sistema (carpeta descargas/ de GitHub Pages). */
 export const WINDOWS_DOWNLOAD_URL = 'https://negocio360oficial-bit.github.io/FERRETERIA-MONTEMART/descargas/FerreteriaMonteMart-Setup.exe'
 
-/** true dentro del programa de Windows (agrega «MonteMartEscritorio/x.y.z» a su identificación). */
-export const isDesktopApp = () => typeof navigator !== 'undefined' && /MonteMartEscritorio\//.test(navigator.userAgent)
+const KEY = 'montemart-escritorio'
+// El programa de Windows abre el sistema con «?escritorio=1» (ventana de Edge en modo aplicación).
+// Se recuerda solo en esa ventana (sessionStorage): es una preferencia de pantalla, no un dato.
+try { if (new URLSearchParams(location.search).has('escritorio')) sessionStorage.setItem(KEY, '1') } catch { /* sin almacenamiento */ }
+
+/** true dentro del programa de Windows (versión 2: Edge en modo aplicación; versión 1: «MonteMartEscritorio/» en la identificación). */
+export const isDesktopApp = () => {
+  if (typeof navigator !== 'undefined' && /MonteMartEscritorio\//.test(navigator.userAgent)) return true
+  try { return sessionStorage.getItem(KEY) === '1' } catch { return false }
+}
 
 /** Enlace para descargar el programa; no se muestra dentro del propio programa. */
 export function DownloadWindowsLink({ className, compact = false }: { className?: string; compact?: boolean }) {

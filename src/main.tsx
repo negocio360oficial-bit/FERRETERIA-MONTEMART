@@ -1,3 +1,4 @@
+import '@/lib/desktop' // detecta el programa de Windows antes de cambiar de página
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
