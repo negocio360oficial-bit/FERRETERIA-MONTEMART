@@ -106,6 +106,8 @@ try {
 
     // La dueña está en el equipo; el turno lo abre el cajero con SU usuario y contraseña.
     await login(page, 'dueno@e2e.local')
+    await page.waitForTimeout(1500)
+    ok(sql("select count(*) from public.audit_logs where action = 'inicio_sesion'") !== '0', 'El inicio de sesión queda en la bitácora')
     await page.goto('http://app.local/index.html#/pos')
     await page.getByRole('heading', { name: 'Abrir turno de caja' }).or(page.getByText('Abrir turno de caja')).first().waitFor()
     await page.getByLabel('Caja').selectOption({ label: 'CAJA1 · Caja 1' }).catch(async () => {

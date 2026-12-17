@@ -99,8 +99,10 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
     if (!user || !company) return
     const key = `erp.login.logged.${user.id}`
     if (sessionStorage.getItem(key)) return
-    sessionStorage.setItem(key, '1')
+    // Las consultas de supabase-js solo se envían al esperarlas (then/await):
+    // marcar como registrado únicamente si el servidor lo confirmó.
     void supabase.rpc('log_client_event', { p_company: company.company_id, p_action: 'inicio_sesion' })
+      .then(({ error }) => { if (!error) sessionStorage.setItem(key, '1') })
   }, [user, company])
 
   const permissions = permsQuery.data ?? new Set<string>()

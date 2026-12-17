@@ -93,10 +93,22 @@ Deno.serve(async (req) => {
 
   // ¿Ya existe la cuenta? (p. ej., usuario de otra empresa o reinvitado)
   let userId: string | null = null
+  let createdHere = false // cuenta creada en esta llamada: se borra si no se puede asignar
   const { data: existing } = await admin.schema('public').from('profiles').select('id').eq('email', email).maybeSingle()
   if (existing?.id && isUsername) {
-    // Un nombre de usuario identifica a una sola persona: no se reutiliza.
-    return json({ ok: false, message: 'Ese nombre de usuario ya está en uso; elija otro' }, 400)
+    // Un nombre de usuario identifica a una sola persona: no se reutiliza,
+    // salvo una cuenta huérfana (sin membresía en ninguna empresa, p. ej. de un
+    // alta que falló antes de esta corrección), que no tiene acceso a nada.
+    const { count, error: cntErr } = await admin.schema('public').from('company_members')
+      .select('id', { count: 'exact', head: true }).eq('user_id', existing.id)
+    if (cntErr) return json({ ok: false, message: cntErr.message }, 400)
+    if ((count ?? 0) > 0) return json({ ok: false, message: 'Ese nombre de usuario ya está en uso; elija otro' }, 400)
+    const { error } = await admin.auth.admin.updateUserById(existing.id, {
+      password: body.password, user_metadata: { full_name: fullName },
+    })
+    if (error) return json({ ok: false, message: error.message }, 400)
+    await admin.schema('public').from('profiles').update({ full_name: fullName }).eq('id', existing.id)
+    userId = existing.id
   } else if (existing?.id) {
     userId = existing.id
   } else if (body.password) {
@@ -105,18 +117,24 @@ Deno.serve(async (req) => {
     })
     if (error) return json({ ok: false, message: error.message }, 400)
     userId = data.user.id
+    createdHere = true
   } else {
     // URL de la app (Supabase solo la acepta si está en Authentication > URL Configuration).
     const redirectTo = /^https?:\/\//.test(body.redirect_to ?? '') ? body.redirect_to : undefined
     const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { data: { full_name: fullName }, redirectTo })
     if (error) return json({ ok: false, message: error.message }, 400)
     userId = data.user.id
+    createdHere = true
   }
 
   const { data: result, error: addErr } = await asCaller.rpc('add_member', {
     p_company: body.company_id, p_user: userId, p_role_id: body.role_id,
     p_all_branches: !!body.all_branches, p_branch_ids: branchIds,
   })
-  if (addErr) return json({ ok: false, message: addErr.message }, 400)
+  if (addErr || !result?.ok) {
+    // Sin membresía la cuenta quedaría huérfana y bloquearía el nombre: se deshace.
+    if (createdHere && userId) await admin.auth.admin.deleteUser(userId)
+    return addErr ? json({ ok: false, message: addErr.message }, 400) : json(result)
+  }
   return json(result)
 })
