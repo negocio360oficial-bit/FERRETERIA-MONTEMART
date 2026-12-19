@@ -24,6 +24,28 @@ begin
   end loop;
 end $$;
 
+-- Después de restaurar un respaldo y recuperar desde la nube: las filas
+-- recuperadas tienen identificadores mayores que las secuencias restauradas.
+-- Adelanta cada secuencia hasta el mayor identificador del rango de esta tienda.
+create or replace function local_srv.adelantar_secuencias(p_inicio bigint) returns void
+language plpgsql as $$
+declare r record; v_max bigint; v_actual bigint;
+begin
+  for r in
+    select c.relname as tabla, a.attname as col, pg_get_serial_sequence(format('public.%I', c.relname), a.attname) as seq
+      from pg_class c join pg_attribute a on a.attrelid = c.oid
+     where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
+       and pg_get_serial_sequence(format('public.%I', c.relname), a.attname) is not null
+  loop
+    execute format('select max(%I) from public.%I where %I >= $1 and %I < $1 + 1000000000000', r.col, r.tabla, r.col, r.col)
+      into v_max using p_inicio;
+    execute format('select case when is_called then last_value else last_value - 1 end from %s', r.seq) into v_actual;
+    if v_max is not null and v_max > v_actual then
+      perform setval(r.seq, v_max + 1, false);
+    end if;
+  end loop;
+end $$;
+
 -- Mismas reglas que las políticas de storage de la nube.
 create or replace function local_srv.puede_editar_imagen(p_user uuid, p_name text) returns table(allowed boolean)
 language plpgsql as $$
@@ -50,6 +72,9 @@ create table if not exists local_srv.sync_estado (
   ultimo_error   text
 );
 insert into local_srv.sync_estado(id) values (1) on conflict do nothing;
+-- Después de restaurar un respaldo: recuperar desde la nube lo enviado después de él.
+alter table local_srv.sync_estado add column if not exists recuperar boolean not null default false;
+alter table local_srv.sync_estado add column if not exists recuperar_hasta bigint;
 create table if not exists local_srv.sync_conflictos (
   id bigserial primary key, tabla text not null, pk jsonb not null, fila_nube jsonb,
   detectado timestamptz not null default now());

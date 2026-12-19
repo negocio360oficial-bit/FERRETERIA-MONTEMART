@@ -109,3 +109,45 @@ func esperarSenal() {
 	signal.Notify(ch, os.Interrupt)
 	<-ch
 }
+
+// detenerServicio detiene el servicio (si estaba en marcha) y avisa si lo estaba.
+func detenerServicio() (bool, error) {
+	m, err := mgr.Connect()
+	if err != nil {
+		return false, fmt.Errorf("ejecute como administrador: %w", err)
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(nombreServicio)
+	if err != nil {
+		return false, nil
+	}
+	defer s.Close()
+	q, err := s.Query()
+	if err != nil || q.State == svc.Stopped {
+		return false, nil
+	}
+	if _, err := s.Control(svc.Stop); err != nil {
+		return false, fmt.Errorf("no se pudo detener el servicio: %w", err)
+	}
+	for i := 0; i < 60; i++ {
+		if q, err := s.Query(); err != nil || q.State == svc.Stopped {
+			return true, nil
+		}
+		time.Sleep(time.Second)
+	}
+	return true, fmt.Errorf("el servicio no se detuvo a tiempo")
+}
+
+func iniciarServicio() error {
+	m, err := mgr.Connect()
+	if err != nil {
+		return err
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(nombreServicio)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	return s.Start()
+}

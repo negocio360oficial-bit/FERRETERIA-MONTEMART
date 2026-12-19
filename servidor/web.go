@@ -26,6 +26,9 @@ type servidor struct {
 	copia  *copiador
 	sync   *sincronizador
 	inicio time.Time
+
+	respaldos *respaldador
+	version   *verificador
 }
 
 func newRestProxy(port int) *httputil.ReverseProxy {
@@ -207,7 +210,9 @@ func (s *servidor) estado(ctx context.Context) map[string]any {
 	}
 	if c.CopiaInicial != "" {
 		st["sync"] = s.sync.estadoSync(ctx)
+		st["respaldos"] = s.respaldos.estado()
 	}
+	st["actualizacion"] = s.version.estado(s.rutas)
 	return st
 }
 
@@ -236,6 +241,17 @@ func (s *servidor) panel(w http.ResponseWriter, r *http.Request) {
 		s.sync.ahora()
 		writeJSON(w, 200, map[string]any{"ok": true})
 		return
+	case "/servidor/api/respaldar", "/servidor/api/copia-externa", "/servidor/api/actualizar":
+		if r.Method != http.MethodPost {
+			http.Error(w, "Método no permitido", 405)
+			return
+		}
+		if !isLocalRequest(r) {
+			writeJSON(w, 403, map[string]any{"ok": false, "message": "Esto solo se hace desde la computadora servidor"})
+			return
+		}
+		s.panelAccion(w, r)
+		return
 	case "/servidor/", "/servidor":
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
@@ -246,3 +262,47 @@ func (s *servidor) panel(w http.ResponseWriter, r *http.Request) {
 }
 
 var _ = html.EscapeString
+
+// panelAccion: botones del panel (solo desde la computadora servidor).
+func (s *servidor) panelAccion(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/servidor/api/respaldar":
+		if s.cfg.get().CopiaInicial == "" {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": "Primero vincule el servidor"})
+			return
+		}
+		archivo, err := s.respaldos.respaldar(tipoManual)
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "archivo": filepath.Base(archivo)})
+	case "/servidor/api/copia-externa":
+		var body struct {
+			Carpeta string `json:"carpeta"`
+		}
+		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body)
+		dir := strings.TrimSpace(body.Carpeta)
+		if dir != "" {
+			if !filepath.IsAbs(dir) {
+				writeJSON(w, 400, map[string]any{"ok": false, "message": "Escriba la ruta completa de la carpeta (por ejemplo E:\\)"})
+				return
+			}
+			if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+				writeJSON(w, 400, map[string]any{"ok": false, "message": "No se encuentra esa carpeta o unidad"})
+				return
+			}
+		}
+		if err := s.cfg.update(func(k *Config) { k.CopiaExterna = dir }); err != nil {
+			writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	case "/servidor/api/actualizar":
+		if err := os.WriteFile(filepath.Join(s.rutas.Datos, archivoActualizarAhora), []byte(time.Now().Format(time.RFC3339)), 0o600); err != nil {
+			writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "message": "Se instalará en los próximos 15 minutos"})
+	}
+}

@@ -2,7 +2,7 @@
 // El navegador solo puede hablar con el servidor de la tienda; la "nube" se apaga
 // después de la copia inicial para probar que todo funciona sin ella.
 import { execFileSync, spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -268,6 +268,80 @@ try {
     }
     ok(r < 300 && llego, `Con internet, un cliente creado en la tienda aparece en la nube (HTTP ${r})`)
     await p3.ctx.close()
+
+    // ------------------------------------------------ etapa 3: respaldo y restauración
+    const crearCliente = async (nombre) => {
+      const p = await newPage(browser)
+      await login(p.page, 'dueno@e2e.local')
+      await p.page.waitForURL((u) => !u.hash.startsWith('#/login'), { timeout: 15000 })
+      const t = await p.page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => x.endsWith('-auth-token')))).access_token)
+      const st = await p.page.evaluate(async ([tk, c, n]) => (await fetch('/rest/v1/customers', { method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}`, Prefer: 'return=minimal' },
+        body: JSON.stringify({ company_id: c, name: n }) })).status, [t, co, nombre])
+      await p.ctx.close()
+      return st
+    }
+    const enNube = async (nombre) => {
+      for (let i = 0; i < 30; i++) {
+        if (nubeSql(`select count(*) from public.customers where name = '${nombre}'`) === '1') return true
+        await new Promise((res) => setTimeout(res, 1000))
+      }
+      return false
+    }
+    const resp = await fetch(`${BASE}/servidor/api/respaldar`, { method: 'POST' }).then((x) => x.json())
+    ok(resp.ok && /^montemart-manual-\d{8}-\d{6}\.dump$/.test(resp.archivo), `Respaldo manual desde la página del servidor (${resp.archivo ?? resp.message})`)
+    const est = await fetch(`${BASE}/servidor/api/estado`).then((x) => x.json())
+    ok(est.respaldos?.total >= 1 && est.respaldos?.ultimo && !est.respaldos?.error, 'La página del servidor muestra el último respaldo')
+    const despues = 'Cliente posterior al respaldo'
+    ok(await crearCliente(despues) < 300 && await enNube(despues), 'Un cliente creado después del respaldo llegó a la nube')
+
+    // Se daña la computadora: se restaura el respaldo (sin el cliente nuevo).
+    await stopServer()
+    const salida = execFileSync('su', ['postgres', '-c',
+      `cd ${OUT}/srv && ./montemart-servidor restaurar -datos ${OUT}/srv/datos -pgbin ${process.env.PGBIN ?? '/usr/lib/postgresql/16/bin'} -si ${OUT}/srv/datos/respaldos/${resp.archivo}`],
+      { encoding: 'utf8' })
+    ok(/Listo/.test(salida), 'Se restauró el respaldo con el comando del servidor')
+    ok(readdirSync(`${OUT}/srv/datos/respaldos`).some((f) => f.startsWith('montemart-antes-de-restaurar-')), 'Antes de restaurar se guardó un respaldo de lo que había')
+    await startServer()
+    const t1 = Date.now()
+    let recuperado = false
+    while (!recuperado && Date.now() - t1 < 60000) {
+      recuperado = localSql(`select count(*) from public.customers where name = '${despues}'`) === '1'
+        && localSql('select recuperar from local_srv.sync_estado') === 'f'
+      if (!recuperado) await new Promise((res) => setTimeout(res, 1000))
+    }
+    ok(recuperado, `Después de restaurar, lo que ya estaba en la nube se recuperó solo (${Math.round((Date.now() - t1) / 1000)} s)`)
+    ok(nubeSql(`select count(*) from public.customers where name = '${despues}'`) === '1', 'La recuperación no duplicó nada en la nube')
+    const otro = 'Cliente después de restaurar'
+    const st2 = await crearCliente(otro)
+    ok(st2 < 300 && await enNube(otro), `Después de restaurar se sigue trabajando y sincronizando sin choques de numeración (HTTP ${st2})`)
+    for (let i = 0; i < 20 && localSql('select count(*) from app.sync_changes where id > (select push_cursor from local_srv.sync_estado)') !== '0'; i++) await new Promise((res) => setTimeout(res, 1000))
+    const hn2 = nubeSql(huella), ht2 = localSql(huella)
+    ok(hn2 === ht2 && nubeSql('select count(*) from public.customers') === localSql('select count(*) from public.customers')
+      && nubeSql('select count(*) from public.audit_logs where id >= 1000000000000') === localSql('select count(*) from public.audit_logs where id >= 1000000000000 and company_id is not null'),
+      `Después de restaurar, la nube y la tienda siguen cuadrando (${ht2})`)
+    // Página del servidor: respaldo con un clic y copia a otra carpeta (memoria USB).
+    {
+      const { ctx, page } = await newPage(browser)
+      const errores = []
+      page.on('pageerror', (e) => errores.push(e.message))
+      mkdirSync(`${OUT}/usb`); execFileSync('chown', ['postgres', `${OUT}/usb`])
+      await page.goto(`${BASE}/servidor/`)
+      await waitOk(page.getByText('Actualizaciones').waitFor({ timeout: 15000 }), 'La página del servidor muestra respaldos y actualizaciones')
+      await page.locator('#externa').fill(`${OUT}/usb`)
+      await page.locator('#guardar-externa').click()
+      await page.getByText('Copia adicional en').waitFor({ timeout: 15000 }).catch(() => {})
+      await page.locator('#respaldar').click()
+      let copia = false
+      for (let i = 0; i < 30 && !copia; i++) {
+        copia = existsSync(`${OUT}/usb/MonteMart respaldos`) && readdirSync(`${OUT}/usb/MonteMart respaldos`).some((f) => f.startsWith('montemart-manual-'))
+        if (!copia) await new Promise((res) => setTimeout(res, 500))
+      }
+      ok(copia, 'El botón «Hacer respaldo ahora» respalda y copia a la memoria USB')
+      ok(errores.length === 0, `La página del servidor no tiene errores${errores.length ? ': ' + errores.join(' / ') : ''}`)
+      await ctx.close()
+    }
+    ok(localSql('select count(*) from local_srv.sync_errores') === '0', `Ningún error de sincronización tras restaurar${localSql("select coalesce(string_agg(tabla || ': ' || error, ' / '), '') from local_srv.sync_errores") ? ': ' + localSql("select string_agg(tabla || ': ' || error, ' / ') from local_srv.sync_errores") : ''}`)
   } finally {
     proxy.kill()
   }

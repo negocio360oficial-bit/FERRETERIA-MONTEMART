@@ -92,7 +92,10 @@ func (s *sincronizador) anotar(ctx context.Context, err error) {
 func (s *sincronizador) ciclo(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	if err := s.recibir(ctx); err != nil {
+	if err := s.recuperar(ctx); err != nil {
+		return err
+	}
+	if err := s.recibir(ctx, false); err != nil {
 		return err
 	}
 	if err := s.enviar(ctx); err != nil {
@@ -104,7 +107,54 @@ func (s *sincronizador) ciclo(ctx context.Context) error {
 	return nil
 }
 
-func (s *sincronizador) recibir(ctx context.Context) error {
+// recuperar se ejecuta una vez después de restaurar un respaldo:
+//  1. Lo que la nube ya recibió de la tienda no se vuelve a enviar.
+//  2. Se vuelven a recibir los cambios de la nube DESDE el punto del respaldo,
+//     incluidos los que envió la propia tienda después (perdidos al restaurar).
+//
+// Hasta terminar no se envía nada (el ciclo recibe antes de enviar).
+func (s *sincronizador) recuperar(ctx context.Context) error {
+	var pendiente bool
+	var hasta *int64
+	if err := s.cop.pool.QueryRow(ctx, `select recuperar, recuperar_hasta from local_srv.sync_estado`).Scan(&pendiente, &hasta); err != nil {
+		return err
+	}
+	if !pendiente {
+		return nil
+	}
+	var st struct {
+		PushLocalID int64 `json:"push_local_id"`
+	}
+	if err := s.cop.cloudRPC(ctx, "sync_node_status", map[string]any{"p_token": s.cop.cfg.get().TokenNodo}, &st); err != nil {
+		return err
+	}
+	h := int64(0)
+	if hasta != nil {
+		h = *hasta
+	}
+	recibido := st.PushLocalID
+	if recibido > h {
+		recibido = h
+	}
+	if _, err := s.cop.pool.Exec(ctx, `update local_srv.sync_estado set push_cursor = greatest(push_cursor, $1)`, recibido); err != nil {
+		return err
+	}
+	if err := s.recibir(ctx, true); err != nil {
+		return err
+	}
+	// Lo recuperado trae identificadores posteriores al respaldo: las
+	// secuencias siguen desde ahí (si no, la próxima venta chocaría).
+	if _, err := s.cop.pool.Exec(ctx, `select local_srv.adelantar_secuencias($1)`, max(s.cop.cfg.get().IDBase, inicioIDsLocales)); err != nil {
+		return err
+	}
+	if _, err := s.cop.pool.Exec(ctx, `update local_srv.sync_estado set recuperar = false`); err != nil {
+		return err
+	}
+	log.Printf("Recuperación después de restaurar: terminada (la nube tenía hasta el cambio %d de la tienda)", st.PushLocalID)
+	return nil
+}
+
+func (s *sincronizador) recibir(ctx context.Context, propios bool) error {
 	token := s.cop.cfg.get().TokenNodo
 	for i := 0; i < 100; i++ {
 		var cursor int64
@@ -116,7 +166,7 @@ func (s *sincronizador) recibir(ctx context.Context) error {
 			Cursor  int64           `json:"cursor"`
 			More    bool            `json:"more"`
 		}
-		if err := s.cop.cloudRPC(ctx, "sync_pull", map[string]any{"p_token": token, "p_after": cursor, "p_limit": loteRecibir}, &res); err != nil {
+		if err := s.cop.cloudRPC(ctx, "sync_pull", map[string]any{"p_token": token, "p_after": cursor, "p_limit": loteRecibir, "p_propios": propios}, &res); err != nil {
 			return err
 		}
 		if res.Cursor <= cursor && !res.More {

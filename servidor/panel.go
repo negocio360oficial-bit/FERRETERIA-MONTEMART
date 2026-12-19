@@ -53,11 +53,50 @@ async function cargar() {
       if (sy.conflictos > 0) h += '<p>Cambios de la nube descartados porque la tienda modificó lo mismo: <b>' + sy.conflictos + '</b></p>';
       if (sy.errores > 0) h += '<p class="err">Cambios que no se pudieron aplicar: <b>' + sy.errores + '</b> (ver registros del servidor)</p>';
     }
+    if (r.respaldos) {
+      const b = r.respaldos;
+      h += '<h2 style="font-size:16px;margin:16px 0 4px">Respaldos</h2>';
+      h += b.ultimo ? '<p class="ok">✔ Último respaldo: ' + new Date(b.ultimo).toLocaleString('es-NI') + ' (' + b.total + ' guardados)</p>' : '<p class="warn">Todavía no hay respaldos.</p>';
+      if (b.error) h += '<p class="err">El último respaldo falló: ' + esc(b.error) + '</p>';
+      h += '<p style="font-size:13px;color:#556">Se hace uno cada día automáticamente y antes de cada actualización. Carpeta: <code>' + esc(b.carpeta) + '</code></p>';
+      if (b.copia_externa) h += '<p>Copia adicional en: <code>' + esc(b.copia_externa) + '</code></p>';
+      if (b.error_copia_externa) h += '<p class="err">' + esc(b.error_copia_externa) + '</p>';
+      if (LOCAL) {
+        h += '<button id="respaldar">Hacer respaldo ahora</button> ';
+        h += '<p style="margin-bottom:0">Copiar también los respaldos a (memoria USB u otro disco):</p><input id="externa" style="font-size:15px;letter-spacing:0;text-transform:none" placeholder="Ej.: E:\\" value="' + esc(b.copia_externa || '') + '"><button id="guardar-externa">Guardar carpeta</button>';
+      }
+    }
+    if (r.actualizacion) {
+      const a = r.actualizacion;
+      h += '<h2 style="font-size:16px;margin:16px 0 4px">Actualizaciones</h2>';
+      h += '<p>Versión instalada: <b>' + esc(a.instalada) + '</b>' + (a.disponible ? ' · publicada: <b>' + esc(a.disponible) + '</b>' : '') + '</p>';
+      if (a.tarea && a.tarea.mensaje) h += '<p>' + esc(a.tarea.mensaje) + '</p>';
+      if (a.tarea && a.tarea.error) h += '<p class="err">' + esc(a.tarea.error) + '</p>';
+      if (a.hay_nueva) {
+        h += a.pedida ? '<p class="warn">Actualización pedida: se instalará en los próximos 15 minutos.</p>'
+                      : '<p class="warn">Hay una versión nueva. Se instala sola esta noche, con respaldo previo.</p>';
+        if (LOCAL && !a.pedida) h += '<button id="actualizar">Actualizar ahora</button>';
+      } else if (a.disponible) h += '<p class="ok">✔ Está al día</p>';
+    }
   }
   h += '<p style="color:#667;font-size:13px">Versión ' + esc(r.version) + '</p>';
   $('estado').innerHTML = h;
+  accion('respaldar', '/servidor/api/respaldar', null, 'Respaldando…');
+  accion('actualizar', '/servidor/api/actualizar', null, 'Pidiendo…');
+  accion('guardar-externa', '/servidor/api/copia-externa', () => ({carpeta: $('externa').value}), 'Guardando…');
   $('vincular').hidden = !LOCAL || listo;
   if (!LOCAL && !listo) $('estado').innerHTML += '<p>La vinculación se hace desde la computadora servidor.</p>';
+}
+function accion(id, url, body, espera) {
+  const b = $(id); if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true; const t = b.textContent; b.textContent = espera;
+    const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body ? body() : {})})
+      .then(r => r.json()).catch(() => ({ok: false, message: 'Sin respuesta del servidor'}));
+    b.textContent = t; b.disabled = false;
+    if (!r.ok) alert(r.message || 'No se pudo');
+    cargar();
+  };
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 $('btn').onclick = async () => {
@@ -71,6 +110,6 @@ $('btn').onclick = async () => {
   cargar();
 };
 cargar();
-setInterval(() => { if (!copiando) cargar(); }, 10000);
+setInterval(() => { if (!copiando && document.activeElement?.id !== 'externa') cargar(); }, 10000);
 </script>
 </main></body></html>`

@@ -321,8 +321,9 @@ Decisión del cliente (dic. 2026): si se cae el internet, cada caja sigue vendie
 
 ## 11. Servidor de la tienda (híbrido: funciona completo sin internet)
 
-**Etapas 1 y 2 implementadas** (`servidor/`, migraciones `20261221000001_servidor_local_vinculo.sql` y
-`20261222000001_servidor_local_sync.sql`, pruebas `supabase/tests/16_…`, `17_servidor_local_sync.sql` y
+**Etapas 1, 2 y 3 implementadas** (`servidor/`, migraciones `20261221000001_servidor_local_vinculo.sql`,
+`20261222000001_servidor_local_sync.sql` y `20261223000001_servidor_local_recuperacion.sql`, pruebas
+`supabase/tests/16_…`, `17_servidor_local_sync.sql`, `18_servidor_local_recuperacion.sql`, `servidor/*_test.go` y
 `e2e/servidor_local.sh`).
 
 Una computadora de la ferretería que queda encendida lleva el **sistema completo**:
@@ -385,5 +386,28 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
   (`app.sync_read_lock`), así ningún cambio con número menor aparece después de leer.
 - Estado: `/servidor/api/estado` → `sync` (último éxito, error, pendientes, conflictos, errores); el panel `/servidor/` y el
   pie de la aplicación en la tienda («Nube: al día» / «Nube: sin conexión · N por enviar»).
-- Limpieza: la nube borra lo que todos los servidores activos ya recibieron (después de 2 días); la tienda, lo enviado
-  hace más de 7 días.
+- Limpieza: la nube borra lo que todos los servidores activos ya recibieron (después de 15 días, para poder recuperar
+  una tienda restaurada); la tienda, lo enviado hace más de 7 días.
+
+### 11.2 Respaldos, restauración y actualización automática (etapa 3)
+
+- **Respaldos** (`servidor/respaldo.go`, dentro del servicio): `pg_dump -Fc` de la base de la tienda, verificado con
+  `pg_restore --list` (debe contener ventas, bitácora y cuentas). Uno **diario** (si el último tiene más de 20 h), uno
+  **antes de cada actualización**, uno **antes de cada restauración** y los **manuales** del botón del panel. Se
+  conservan 14 diarios, 10 manuales, 3 y 3. Carpeta `<datos>\respaldos`; opcionalmente una copia más en otra carpeta
+  o memoria USB (`<carpeta>\MonteMart respaldos`, se configura en el panel; si falla se avisa en el panel).
+- **Restaurar** (administrador): menú Inicio → *Servidor de la tienda (restaurar respaldo)*, o
+  `montemart-servidor restaurar [-si] [archivo]`. Pide escribir RESTAURAR, detiene el servicio, respalda lo actual,
+  recrea la base con el respaldo y deja `recuperacion.json`. Al arrancar, el servidor **se recupera desde la nube**:
+  la nube guarda hasta qué cambio de la tienda recibió (`sync_nodes.push_local_id`, `sync_node_status`); la tienda no
+  reenvía lo que la nube ya tiene, vuelve a bajar también sus propios cambios (`sync_pull(…, p_propios => true)`) y
+  adelanta sus secuencias (`local_srv.adelantar_secuencias`). La numeración de cambios locales salta 10⁸ para no
+  reutilizar números ya enviados. Lo hecho después del respaldo **que nunca llegó a la nube** sí se pierde.
+- **Actualización automática** (`servidor/actualizar.go`): tarea programada `MonteMartServidorActualizar` (SYSTEM,
+  cada 15 min) ejecuta `montemart-servidor actualizar`: lee `descargas/servidor.json` de la página oficial (dirección
+  fija en el programa), y si hay versión mayor la instala **de 22:00 a 6:00** o enseguida si se pidió con *Actualizar
+  ahora* en el panel. Descarga, **verifica el SHA-256**, hace el respaldo previo (si falla, no actualiza), ejecuta el
+  instalador en silencio y espera hasta 4 min a que el servidor responda con la versión nueva. Si no, reinstala la
+  versión anterior (`<datos>\actualizaciones\anterior.exe`) y no reintenta esa versión sola. La carpeta
+  `actualizaciones` solo la escriben el sistema y los administradores (el servicio solo lee). Estado en el panel y en
+  `registros\actualizar.log`.

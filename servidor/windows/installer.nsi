@@ -72,7 +72,7 @@ Var Browser
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "El servidor de la tienda necesita Windows de 64 bits."
+    MessageBox MB_ICONSTOP "El servidor de la tienda necesita Windows de 64 bits." /SD IDOK
     Abort
   ${EndIf}
   SetRegView 64
@@ -122,6 +122,15 @@ Section "Servidor" SecMain
   CreateDirectory "${DATA}\registros"
   nsExec::ExecToLog 'icacls "${DATA}" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-20:(OI)(CI)M'
   nsExec::ExecToLog 'icacls "${DATA}\registros" /grant *S-1-5-32-545:(OI)(CI)RX'
+  ; Actualizaciones: los instaladores guardados los escribe solo el sistema (la
+  ; tarea programada); el servicio solo puede leer (no puede cambiar lo que se ejecuta).
+  CreateDirectory "${DATA}\actualizaciones"
+  nsExec::ExecToLog 'icacls "${DATA}\actualizaciones" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-20:(OI)(CI)RX'
+  ; Copia de este instalador: si una actualización futura no arranca, se vuelve a esta versión.
+  ${If} "$EXEPATH" != "${DATA}\actualizaciones\instalado.exe"
+    Delete "${DATA}\actualizaciones\instalado.exe"
+    CopyFiles /SILENT "$EXEPATH" "${DATA}\actualizaciones\instalado.exe"
+  ${EndIf}
 
   ; Firewall: permite que las demás computadoras de la tienda se conecten al servidor.
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="MonteMart Servidor"'
@@ -132,8 +141,12 @@ Section "Servidor" SecMain
   nsExec::ExecToLog '"$INSTDIR\montemart-servidor.exe" instalar'
   Pop $0
   ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION "No se pudo iniciar el servicio del servidor (código $0).$\r$\nRevise ${DATA}\registros\servidor.log"
+    MessageBox MB_ICONEXCLAMATION "No se pudo iniciar el servicio del servidor (código $0).$\r$\nRevise ${DATA}\registros\servidor.log" /SD IDOK
   ${EndIf}
+
+  ; Actualización automática: cada 15 minutos revisa si hay versión nueva publicada
+  ; (la instala de noche, o enseguida si se pidió desde la página del servidor).
+  nsExec::ExecToLog 'schtasks /Create /F /TN "MonteMartServidorActualizar" /SC MINUTE /MO 15 /RU SYSTEM /RL HIGHEST /TR "\"$INSTDIR\montemart-servidor.exe\" actualizar"'
 
   ; Accesos directos (para todos los usuarios de esta computadora).
   ${If} $Browser != ""
@@ -144,6 +157,8 @@ Section "Servidor" SecMain
     WriteINIStr "$DESKTOP\${SHORT}.url" "InternetShortcut" "URL" "${URL}"
     WriteINIStr "$SMPROGRAMS\Servidor de la tienda (estado).url" "InternetShortcut" "URL" "${PANEL}"
   ${EndIf}
+  ; Restaurar un respaldo (pide permiso de administrador y confirmación escrita).
+  CreateShortCut "$SMPROGRAMS\Servidor de la tienda (restaurar respaldo).lnk" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -WindowStyle Hidden -Command $\"Start-Process -Verb RunAs -FilePath '$INSTDIR\montemart-servidor.exe' -ArgumentList 'restaurar','-pausa'$\"" "$INSTDIR\icono.ico" 0 SW_SHOWMINIMIZED "" "Restaurar un respaldo del servidor de la tienda"
 
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   SetRegView 64
@@ -159,6 +174,7 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext all
+  nsExec::ExecToLog 'schtasks /Delete /F /TN "MonteMartServidorActualizar"'
   nsExec::ExecToLog '"$INSTDIR\montemart-servidor.exe" desinstalar'
   Sleep 2000
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="MonteMart Servidor"'
@@ -167,6 +183,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${SHORT}.lnk"
   Delete "$SMPROGRAMS\Servidor de la tienda (estado).lnk"
   Delete "$SMPROGRAMS\Servidor de la tienda (estado).url"
+  Delete "$SMPROGRAMS\Servidor de la tienda (restaurar respaldo).lnk"
   ; Solo se borra la carpeta del programa si es la esperada. Los DATOS (ProgramData) se conservan.
   StrCpy $1 "$INSTDIR" "" -18
   ${If} $1 == "MonteMart Servidor"
@@ -174,5 +191,5 @@ Section "Uninstall"
   ${EndIf}
   SetRegView 64
   DeleteRegKey HKLM "${REGKEY}"
-  MessageBox MB_ICONINFORMATION "Se quitó el programa. Los datos de la tienda se conservan en:$\r$\n${DATA}"
+  MessageBox MB_ICONINFORMATION "Se quitó el programa. Los datos de la tienda se conservan en:$\r$\n${DATA}" /SD IDOK
 SectionEnd

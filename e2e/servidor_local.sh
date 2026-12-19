@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${POSTGREST_BIN:?Indique POSTGREST_BIN}"
-PGBIN=${PGBIN:-/usr/lib/postgresql/16/bin}
+export PGBIN=${PGBIN:-/usr/lib/postgresql/16/bin}
 OUT=$(mktemp -d); chmod 755 "$OUT"
 export E2E_OUT=$OUT
 export E2E_JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")

@@ -10,6 +10,8 @@
 //
 //	montemart-servidor [-datos DIR] [-pgbin DIR] [-postgrest EXE] [-app DIR]
 //	montemart-servidor instalar | desinstalar   (servicio de Windows)
+//	montemart-servidor restaurar [-si] [archivo] (administrador; ver restaurar.go)
+//	montemart-servidor actualizar               (tarea programada; ver actualizar.go)
 package main
 
 import (
@@ -97,6 +99,9 @@ func arrancar(r Rutas) (func(), error) {
 		cancel()
 		return nil, err
 	}
+	if err := aplicarRecuperacion(ctx, r, pool); err != nil {
+		log.Printf("Recuperación después de restaurar: %v", err)
+	}
 	sup := &supervisor{}
 	if err := sup.runPostgrest(ctx, r, c); err != nil {
 		cancel()
@@ -112,6 +117,10 @@ func arrancar(r Rutas) (func(), error) {
 	}
 	s.sync = newSincronizador(s.copia)
 	go s.sync.run(ctx)
+	s.respaldos = newRespaldador(r, cfg)
+	go s.respaldos.run(ctx)
+	s.version = &verificador{}
+	go s.version.run(ctx)
 	srv := &http.Server{Handler: s.routes(), ReadHeaderTimeout: 15 * time.Second}
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", c.Puerto))
 	if err != nil {
@@ -156,8 +165,23 @@ func arrancar(r Rutas) (func(), error) {
 func main() {
 	args := os.Args[1:]
 	cmd := ""
-	if len(args) > 0 && (args[0] == "instalar" || args[0] == "desinstalar" || args[0] == "servir") {
-		cmd, args = args[0], args[1:]
+	if len(args) > 0 {
+		switch args[0] {
+		case "restaurar", "actualizar":
+			f := comandoRestaurar
+			if args[0] == "actualizar" {
+				setupLogActualizar()
+				f = comandoActualizar
+			}
+			if err := f(args[1:]); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				log.Print(err)
+				os.Exit(1)
+			}
+			return
+		case "instalar", "desinstalar", "servir":
+			cmd, args = args[0], args[1:]
+		}
 	}
 	r := parseRutas(args)
 	switch cmd {
@@ -184,4 +208,19 @@ func main() {
 	}
 	esperarSenal()
 	stop()
+}
+
+// setupLogActualizar: el actualizador escribe en su propio registro.
+func setupLogActualizar() {
+	r := defaultRutas()
+	for i, a := range os.Args {
+		if a == "-datos" && i+1 < len(os.Args) {
+			r.Datos = os.Args[i+1]
+		}
+	}
+	_ = os.MkdirAll(filepath.Join(r.Datos, "registros"), 0o755)
+	f, err := os.OpenFile(filepath.Join(r.Datos, "registros", "actualizar.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err == nil {
+		log.SetOutput(io.MultiWriter(os.Stderr, f))
+	}
 }

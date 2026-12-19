@@ -19,3 +19,7 @@ func esperarSenal() {
 	signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
 	<-ch
 }
+
+// Fuera de Windows (pruebas) no hay servicio que detener.
+func detenerServicio() (bool, error) { return false, nil }
+func iniciarServicio() error         { return nil }
