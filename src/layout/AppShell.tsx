@@ -10,7 +10,7 @@ import { supabase } from '@/lib/supabase'
 import { cx, Select, useConfirm, useToast } from '@/components/ui'
 import { assertRpcOk, friendlyError } from '@/lib/errors'
 import { unsentBeforeLeaving } from '@/modules/offline/sync'
-import { DownloadWindowsLink, isDesktopApp } from '@/lib/desktop'
+import { DownloadWindowsLink, OldDesktopNotice, isDesktopApp } from '@/lib/desktop'
 import { servidorLocal } from '@/lib/servidor'
 import { deactivateSnapshot } from '@/modules/offline/storage'
 import { NubeSyncEstado, TiendaActivaAviso } from '@/modules/empresa/SyncEstado'
@@ -203,6 +203,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <TiendaActivaAviso companyId={company?.company_id} />
       {!online && <SinInternetAviso />}
+      <OldDesktopNotice />
 
       <main key={location.pathname} className={cx('flex-1 overflow-y-auto', isHome ? 'p-2 sm:p-3' : 'p-3 sm:p-5')}>{children}</main>
 

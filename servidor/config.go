@@ -14,9 +14,11 @@ import (
 // (clave JWT, contraseñas de PostgreSQL y el token del nodo): la carpeta de
 // datos solo debe ser legible por el sistema y los administradores.
 type Config struct {
-	Puerto          int    `json:"puerto"`
-	PuertoPG        int    `json:"puerto_pg"`
-	PuertoPostgrest int    `json:"puerto_postgrest"`
+	Puerto          int `json:"puerto"`
+	PuertoPG        int `json:"puerto_pg"`
+	PuertoPostgrest int `json:"puerto_postgrest"`
+	// Puerto UDP en el que la principal contesta a las cajas que la buscan (-1: no contestar).
+	PuertoDescubrir int    `json:"puerto_descubrir,omitempty"`
 	JWTSecret       string `json:"jwt_secret"`
 	PGPassword      string `json:"pg_password"`
 	AuthPassword    string `json:"authenticator_password"`
@@ -77,6 +79,9 @@ func loadConfig(dir string) (*configStore, error) {
 	}
 	if c.PuertoPostgrest == 0 {
 		c.PuertoPostgrest = 54330
+	}
+	if c.PuertoDescubrir == 0 {
+		c.PuertoDescubrir = puertoDescubrirPorDefecto
 	}
 	if c.JWTSecret == "" {
 		c.JWTSecret = randHex(32)

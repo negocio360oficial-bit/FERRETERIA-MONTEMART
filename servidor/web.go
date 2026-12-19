@@ -27,6 +27,7 @@ type servidor struct {
 	sync   *sincronizador
 	inicio time.Time
 
+	primera   *primera
 	respaldos *respaldador
 	version   *verificador
 }
@@ -213,6 +214,7 @@ func (s *servidor) estado(ctx context.Context) map[string]any {
 		st["respaldos"] = s.respaldos.estado()
 	}
 	st["actualizacion"] = s.version.estado(s.rutas)
+	st["configuracion"] = s.primera.estado()
 	return st
 }
 
@@ -240,6 +242,20 @@ func (s *servidor) panel(w http.ResponseWriter, r *http.Request) {
 		}
 		s.sync.ahora()
 		writeJSON(w, 200, map[string]any{"ok": true})
+		return
+	case "/servidor/api/configurar":
+		if r.Method != http.MethodPost {
+			http.Error(w, "Método no permitido", 405)
+			return
+		}
+		if !isLocalRequest(r) {
+			writeJSON(w, 403, map[string]any{"ok": false, "message": "La configuración solo se hace desde la computadora principal"})
+			return
+		}
+		var ped pedidoPrimera
+		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&ped)
+		e := s.primera.configurar(ped)
+		writeJSON(w, 200, map[string]any{"ok": e.Estado == "listo", "configuracion": e})
 		return
 	case "/servidor/api/respaldar", "/servidor/api/copia-externa", "/servidor/api/actualizar":
 		if r.Method != http.MethodPost {

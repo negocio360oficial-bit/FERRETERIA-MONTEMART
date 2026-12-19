@@ -50,20 +50,37 @@ func (c *copiador) set(msg string) {
 }
 
 func (c *copiador) cloudRPC(ctx context.Context, name string, args any, out any) error {
+	return c.cloudRPCComo(ctx, "", name, args, out)
+}
+
+// errSinNube: no se pudo llegar a la nube (sin internet); se puede reintentar.
+type errSinNube struct{ err error }
+
+func (e errSinNube) Error() string { return "no hay conexión con la nube: " + e.err.Error() }
+func (e errSinNube) Unwrap() error { return e.err }
+
+// cloudRPCComo llama una función de la nube; con sesion (JWT de un usuario) actúa
+// como ese usuario, sin ella como anónimo (la autoriza el token del nodo).
+func (c *copiador) cloudRPCComo(ctx context.Context, sesion, name string, args any, out any) error {
 	cfg := c.cfg.get()
 	body, _ := json.Marshal(args)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(cfg.NubeURL, "/")+"/rest/v1/rpc/"+name, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("apikey", cfg.NubeClave)
-	if !strings.HasPrefix(cfg.NubeClave, "sb_") {
+	if sesion != "" {
+		req.Header.Set("Authorization", "Bearer "+sesion)
+	} else if !strings.HasPrefix(cfg.NubeClave, "sb_") {
 		req.Header.Set("Authorization", "Bearer "+cfg.NubeClave)
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("no hay conexión con la nube: %w", err)
+		return errSinNube{err}
 	}
 	defer res.Body.Close()
 	data, _ := io.ReadAll(res.Body)
+	if res.StatusCode >= 500 {
+		return errSinNube{fmt.Errorf("la nube respondió %d", res.StatusCode)}
+	}
 	if res.StatusCode >= 300 {
 		var e struct{ Message string }
 		_ = json.Unmarshal(data, &e)
@@ -75,8 +92,41 @@ func (c *copiador) cloudRPC(ctx context.Context, name string, args any, out any)
 	return json.Unmarshal(data, out)
 }
 
+// vinculo: lo que devuelve la nube al vincular (sync_link_claim / sync_link_auto).
+type vinculo struct {
+	Ok          bool   `json:"ok"`
+	Code        string `json:"code"`
+	Message     string `json:"message"`
+	Nombre      string `json:"nombre"`
+	Ultimo      string `json:"ultimo_contacto"`
+	Token       string `json:"token"`
+	NodeID      string `json:"node_id"`
+	CompanyID   string `json:"company_id"`
+	CompanyName string `json:"company_name"`
+	NodeName    string `json:"node_name"`
+}
+
+// errNoVinculado: la nube respondió pero no vinculó (permiso, ya hay principal…).
+type errNoVinculado struct{ v vinculo }
+
+func (e errNoVinculado) Error() string {
+	if e.v.Message != "" {
+		return e.v.Message
+	}
+	return "La nube no vinculó esta computadora"
+}
+
 // vincularYCopiar canjea el código y copia todos los datos de la empresa.
 func (c *copiador) vincularYCopiar(code string) error {
+	return c.vincularCon("Canjeando el código de vinculación…", func(ctx context.Context) (vinculo, error) {
+		var v vinculo
+		err := c.cloudRPC(ctx, "sync_link_claim", map[string]any{"p_code": code}, &v)
+		return v, err
+	})
+}
+
+// vincularCon obtiene el vínculo con la función dada y copia los datos de la empresa.
+func (c *copiador) vincularCon(aviso string, obtener func(ctx context.Context) (vinculo, error)) error {
 	c.mu.Lock()
 	if c.running {
 		c.mu.Unlock()
@@ -99,17 +149,18 @@ func (c *copiador) vincularYCopiar(code string) error {
 		return fmt.Errorf("esta computadora tiene %d operaciones propias que aún no están en la nube; no se puede volver a copiar", locales)
 	}
 
-	c.set("Canjeando el código de vinculación…")
-	var claim struct {
-		Ok          bool   `json:"ok"`
-		Token       string `json:"token"`
-		NodeID      string `json:"node_id"`
-		CompanyID   string `json:"company_id"`
-		CompanyName string `json:"company_name"`
-		NodeName    string `json:"node_name"`
+	c.set(aviso)
+	claim, err := obtener(ctx)
+	if err == nil && (!claim.Ok || claim.Token == "") {
+		err = errNoVinculado{claim}
 	}
-	if err := c.cloudRPC(ctx, "sync_link_claim", map[string]any{"p_code": code}, &claim); err != nil {
-		c.set("Vinculación fallida: " + err.Error())
+	if err != nil {
+		var nv errNoVinculado
+		if errors.As(err, &nv) {
+			c.set("") // el panel muestra el motivo
+		} else {
+			c.set("Vinculación fallida: " + err.Error())
+		}
 		return err
 	}
 	if err := c.cfg.update(func(k *Config) {
@@ -118,11 +169,34 @@ func (c *copiador) vincularYCopiar(code string) error {
 	}); err != nil {
 		return err
 	}
+	return c.copiarAhora(ctx)
+}
+
+// copiarAhora hace (o repite) la copia inicial con el token ya guardado.
+func (c *copiador) copiarAhora(ctx context.Context) error {
 	if err := c.copiar(ctx); err != nil {
 		c.set("La copia falló: " + err.Error())
 		return err
 	}
 	return nil
+}
+
+// reintentarCopia: el vínculo quedó hecho pero la copia se cortó (por ejemplo se fue el internet).
+func (c *copiador) reintentarCopia() error {
+	c.mu.Lock()
+	if c.running {
+		c.mu.Unlock()
+		return errors.New("ya hay una copia en curso")
+	}
+	c.running = true
+	c.mu.Unlock()
+	defer func() { c.mu.Lock(); c.running = false; c.mu.Unlock() }()
+	c.trabajo.Lock()
+	defer c.trabajo.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer cancel()
+	c.set("Copiando los datos de la empresa…")
+	return c.copiarAhora(ctx)
 }
 
 type exportPage struct {

@@ -10,4 +10,7 @@ cp ../supabase/migrations/*.sql sql/migraciones/
 LDF="-s -w -X main.version=$VERSION"
 CGO_ENABLED=0 go build -trimpath -ldflags "$LDF" -o dist/montemart-servidor .
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$LDF" -o dist/montemart-servidor.exe .
+# El programa que abre la ventana del sistema (sin consola en Windows).
+CGO_ENABLED=0 go build -trimpath -ldflags "$LDF" -o dist/montemart-lanzador ./lanzador
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$LDF -H=windowsgui" -o dist/montemart.exe ./lanzador
 ls -la dist

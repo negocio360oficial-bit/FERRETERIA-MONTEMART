@@ -7,14 +7,38 @@ import { servidorLocal } from '@/lib/servidor'
 export const WINDOWS_DOWNLOAD_URL = 'https://negocio360oficial-bit.github.io/FERRETERIA-MONTEMART/descargas/FerreteriaMonteMart-Setup.exe'
 
 const KEY = 'montemart-escritorio'
-// El programa de Windows abre el sistema con «?escritorio=1» (ventana de Edge en modo aplicación).
-// Se recuerda solo en esa ventana (sessionStorage): es una preferencia de pantalla, no un dato.
-try { if (new URLSearchParams(location.search).has('escritorio')) sessionStorage.setItem(KEY, '1') } catch { /* sin almacenamiento */ }
+// El programa de Windows abre el sistema con «?escritorio=N» (ventana de Edge en modo aplicación):
+// 1 = versión 2 (solo abría la nube), 3 = programa único (principal o caja; abre la nube solo si
+// no encuentra la computadora principal). Se recuerda solo en esa ventana (sessionStorage).
+try {
+  const v = new URLSearchParams(location.search).get('escritorio')
+  if (v !== null) sessionStorage.setItem(KEY, v || '1')
+} catch { /* sin almacenamiento */ }
 
 /** true dentro del programa de Windows (versión 2: Edge en modo aplicación; versión 1: «MonteMartEscritorio/» en la identificación). */
 export const isDesktopApp = () => {
   if (typeof navigator !== 'undefined' && /MonteMartEscritorio\//.test(navigator.userAgent)) return true
+  try { return !!sessionStorage.getItem(KEY) } catch { return false }
+}
+
+/** Programa de Windows anterior al programa único (no trabaja sin internet): conviene reinstalar. */
+export const isOldDesktopApp = () => {
+  if (servidorLocal) return false
+  if (typeof navigator !== 'undefined' && /MonteMartEscritorio\//.test(navigator.userAgent)) return true
   try { return sessionStorage.getItem(KEY) === '1' } catch { return false }
+}
+
+/** Aviso dentro del programa anterior: hay uno nuevo que funciona sin internet. */
+export function OldDesktopNotice() {
+  if (!isOldDesktopApp()) return null
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900" data-testid="aviso-programa-nuevo">
+      <span>Hay un programa nuevo para Windows que sigue funcionando sin internet. Instálelo en esta computadora (reemplaza a este).</span>
+      <a href={WINDOWS_DOWNLOAD_URL} rel="noopener" className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 hover:underline">
+        <Download className="size-4" /> Descargar programa nuevo
+      </a>
+    </div>
+  )
 }
 
 /** Enlace para descargar el programa; no se muestra dentro del propio programa. */

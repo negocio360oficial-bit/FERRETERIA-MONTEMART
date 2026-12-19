@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, Server } from 'lucide-react'
+import { WINDOWS_DOWNLOAD_URL } from '@/lib/desktop'
 import { useActiveCompany } from '@/context/CompanyProvider'
 import { friendlyError } from '@/lib/errors'
 import { formatDateTime } from '@/lib/money'
@@ -9,21 +10,19 @@ import { supabase } from '@/lib/supabase'
 import { Button, Card, Field, Input, useToast } from '@/components/ui'
 import { rpc } from '@/modules/pos/api'
 
-/** Instalador del servidor de la tienda (se publica junto con el sistema). */
-export const SERVER_DOWNLOAD_URL = 'https://negocio360oficial-bit.github.io/FERRETERIA-MONTEMART/descargas/MonteMartServidor-Setup.exe'
-
 type Node = { id: string; name: string; status: 'pendiente' | 'activo'; created_at: string; claimed_at: string | null; last_seen_at: string | null; link_expires_at: string | null }
 
 /**
- * Servidor de la tienda: una computadora del local con el sistema completo para trabajar sin internet.
- * Aquí se genera el código de un solo uso para vincularla y se puede revocar
+ * Servidor de la tienda: la computadora principal del local, con el sistema completo para trabajar sin internet.
+ * Se vincula sola cuando la dueña entra en el programa con su usuario; aquí se ve, se puede revocar
+ * y, como alternativa, generar un código de un solo uso
  * (el servidor de la nube vuelve a comprobar el permiso y registra todo en la bitácora).
  */
 export function ServidorTiendaCard({ className }: { className?: string }) {
   const { companyId, can, timezone } = useActiveCompany()
   const qc = useQueryClient()
   const toast = useToast()
-  const [name, setName] = useState('Computadora de caja')
+  const [name, setName] = useState('Computadora principal')
   const [code, setCode] = useState<{ code: string; expires_at: string } | null>(null)
   const allowed = can('empresa.editar')
   const nodes = useQuery({
@@ -69,11 +68,13 @@ export function ServidorTiendaCard({ className }: { className?: string }) {
     <Card title="Servidor de la tienda" className={className}>
       <div className="space-y-3 text-sm">
         <p className="text-slate-600">
-          Instale el programa en una computadora de la ferretería que quede encendida. Esa computadora guarda el sistema
-          completo y todas las de la tienda pueden trabajar con ella aunque no haya internet.
+          Instale el programa <b>Ferretería MonteMart para Windows</b> en la computadora de la ferretería que quede encendida
+          y elija <b>Computadora principal</b>. Al abrirlo, entre con su usuario y contraseña de siempre: se vincula sola
+          (si no hay internet en ese momento, se vincula cuando vuelva). En las demás computadoras instale el mismo programa
+          y elija <b>Caja</b>: encuentran solas a la principal y trabajan aunque no haya internet.
         </p>
-        <a href={SERVER_DOWNLOAD_URL} rel="noopener" className="inline-flex items-center gap-1.5 font-medium text-emerald-700 hover:underline">
-          <Download className="size-4" /> Descargar servidor de la tienda (Windows 10/11, 64 bits)
+        <a href={WINDOWS_DOWNLOAD_URL} rel="noopener" className="inline-flex items-center gap-1.5 font-medium text-emerald-700 hover:underline">
+          <Download className="size-4" /> Descargar programa para Windows (10/11, 64 bits)
         </a>
         {active.length > 0 && (
           <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
@@ -91,18 +92,21 @@ export function ServidorTiendaCard({ className }: { className?: string }) {
             ))}
           </ul>
         )}
-        {code ? (
-          <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3">
-            <p>Escriba este código en la página del servidor (en esa computadora: <b>http://localhost:8080/servidor/</b>):</p>
-            <p className="my-2 font-mono text-3xl font-bold tracking-widest text-emerald-900" data-testid="codigo-vinculacion">{code.code}</p>
-            <p className="text-slate-600">Vale una sola vez, hasta las {formatDateTime(code.expires_at, timezone)}.</p>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-end gap-3">
-            <Field label="Nombre de la computadora">{(id) => <Input id={id} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />}</Field>
-            <Button loading={create.isPending} disabled={name.trim().length < 2} onClick={() => create.mutate()}>Generar código de vinculación</Button>
-          </div>
-        )}
+        <details className="rounded-lg border border-slate-200 px-3 py-2">
+          <summary className="cursor-pointer text-slate-600">Vincular con un código (opcional)</summary>
+          {code ? (
+            <div className="mt-2 rounded-lg border border-emerald-300 bg-emerald-50 p-3">
+              <p>En el programa de la computadora principal, abra «Tengo un código de vinculación» y escriba:</p>
+              <p className="my-2 font-mono text-3xl font-bold tracking-widest text-emerald-900" data-testid="codigo-vinculacion">{code.code}</p>
+              <p className="text-slate-600">Vale una sola vez, hasta las {formatDateTime(code.expires_at, timezone)}.</p>
+            </div>
+          ) : (
+            <div className="mt-2 flex flex-wrap items-end gap-3">
+              <Field label="Nombre de la computadora">{(id) => <Input id={id} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />}</Field>
+              <Button loading={create.isPending} disabled={name.trim().length < 2} onClick={() => create.mutate()}>Generar código de vinculación</Button>
+            </div>
+          )}
+        </details>
       </div>
     </Card>
   )

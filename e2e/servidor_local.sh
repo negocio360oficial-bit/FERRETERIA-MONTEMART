@@ -2,7 +2,7 @@
 # Prueba de punta a punta del SERVIDOR DE LA TIENDA (sin tocar producción):
 #  - "Nube" simulada: PostgreSQL local (erp_nube) + PostgREST, con las migraciones y datos de prueba.
 #  - El servidor de la tienda (programa en Go) con su propio PostgreSQL y PostgREST.
-#  - Se vincula con un código, copia los datos, se APAGA la nube y se trabaja igual.
+#  - Primera configuración con usuario y contraseña (también esperando a que vuelva el internet), copia los datos, se APAGA la nube y se trabaja igual.
 #  - Vuelve la nube: lo hecho en la tienda sube y lo cambiado en la nube baja.
 #  - Fotos de productos: depósito simulado y la Edge Function real sync-imagen (en Deno).
 # Uso: PGHOST=/tmp PGPORT=5433 PGUSER=postgres POSTGREST_BIN=/ruta/postgrest [DENO_BIN=/ruta/deno] bash e2e/servidor_local.sh
@@ -36,9 +36,6 @@ WEBP='UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA='
 psql -q -d erp_nube -v ON_ERROR_STOP=1 \
   -c "insert into storage.objects(bucket_id, name, created_at) values ('product-images', '$CO/$MART-nube.webp', now() - interval '3 hours'), ('product-images', '$CO/$CLAVO-vieja.webp', now() - interval '3 hours')" \
   -c "update public.products set image_url = '$CO/$MART-nube.webp' where id = '$MART'" >/dev/null
-CODE=$(psql -At -d erp_nube -c "select set_config('request.jwt.claim.sub', 'e2e00000-0000-0000-0000-000000000001', false)" \
-  -c "select public.sync_link_create((select id from public.companies limit 1), 'Caja de prueba')->>'code'" | tail -1)
-export E2E_CODE=$CODE
 PW=$(node -e "console.log(require('crypto').randomBytes(12).toString('hex'))")
 psql -q -d postgres -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname = 'e2e_authenticator') then create role e2e_authenticator login noinherit; end if; end \$\$" \
   -c "alter role e2e_authenticator password '$PW'" -c "grant anon, authenticated, service_role to e2e_authenticator" >/dev/null
@@ -74,7 +71,7 @@ cat > "$OUT/srv/datos/servidor.json" <<JSON
  "nube_url": "http://127.0.0.1:3557", "nube_clave": "$(node e2e/jwt.mjs anon)"}
 JSON
 chown -R postgres "$OUT"
-export SRV_CMD="cd $OUT/srv && exec env MONTEMART_SYNC_SEGUNDOS=2 MONTEMART_DIRECCIONES=http://192.168.50.10:8090 ./montemart-servidor -datos $OUT/srv/datos -pgbin $PGBIN -postgrest $OUT/srv/postgrest -app $OUT/site"
+export SRV_CMD="cd $OUT/srv && exec env MONTEMART_SYNC_SEGUNDOS=2 MONTEMART_DIRECCIONES=http://192.168.50.10:8090 MONTEMART_PUERTO_DESCUBRIR=18089 ./montemart-servidor -datos $OUT/srv/datos -pgbin $PGBIN -postgrest $OUT/srv/postgrest -app $OUT/site"
 cleanup() { pkill -INT -f "montemart-servidor -datos $OUT" 2>/dev/null || true; sleep 2; pkill -f "$OUT/srv/postgrest" 2>/dev/null || true; su postgres -c "$PGBIN/pg_ctl -D $OUT/srv/datos/basedatos -m fast stop" >/dev/null 2>&1 || true; kill $NUBE_PID $PGRST_NUBE $FUNC_PID 2>/dev/null || true; pkill -f "node e2e/nube_proxy.cjs" 2>/dev/null || true; }
 trap cleanup EXIT
 node e2e/servidor_local.mjs

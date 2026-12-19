@@ -11,6 +11,6 @@
 - Migraciones nuevas: `supabase/migrations/AAAAMMDDHHMMSS_descripcion.sql` (no editar migraciones ya aplicadas en producción).
 - GitHub Pages publica la raíz de `main`: después de cambiar `src/`, ejecutar `npm run build` y commitear `index.html` + `assets/` de la raíz.
 - Supabase: proyecto `tygpjsdbferfkohjsyji`. Aplicar cada migración nueva también en el proyecto.
-- Servidor de la tienda (`servidor/`, Go): embebe las migraciones al compilar. Tras una migración nueva, reconstruir el instalador con `bash servidor/windows/build-windows.sh <versión>` (necesita `nsis`). Prueba: `bash e2e/servidor_local.sh` (mismas variables que `test:e2e`, más `DENO_BIN` para la función `sync-imagen`). Ver `docs/ARQUITECTURA.md` §11.
+- Programa de Windows único (`servidor/`, Go: servidor de la tienda + lanzador `servidor/lanzador/`): embebe las migraciones al compilar. Tras una migración nueva, reconstruir el instalador con `bash servidor/windows/build-windows.sh <versión>` (necesita `nsis`; genera `descargas/FerreteriaMonteMart-Setup.exe`, `servidor.json` y `escritorio.json`). Prueba: `bash e2e/servidor_local.sh` (mismas variables que `test:e2e`, más `DENO_BIN` para la función `sync-imagen`). Ver `docs/ARQUITECTURA.md` §11.
 - Sincronización tienda↔nube: una migración que cree tablas o disparadores debe terminar con `select app.sync_install_capture(); select app.sync_wrap_triggers();` (ver ARQUITECTURA §11.1).
 - Verificar antes de commit: `npx tsc -b && npm test && npm run build` y `npm run test:db` (PostgreSQL local).

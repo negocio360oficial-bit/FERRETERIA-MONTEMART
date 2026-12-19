@@ -3,11 +3,14 @@
 //  - /storage/v1/...       → depósito product-images (archivos en $E2E_OUT/nube_storage y filas en storage.objects);
 //                            leer es público, escribir/borrar solo con la clave service_role (como en Supabase)
 //  - /functions/v1/sync-imagen → la Edge Function real (supabase/functions/sync-imagen), corriendo en Deno
+//  - /auth/v1/token?grant_type=password → inicio de sesión (contraseña verificada con crypt, JWT firmado
+//                            con el secreto LOCAL de la prueba): lo usa la primera configuración de la principal
 // Apagar este proceso = se cae el internet.
 const http = require('http')
 const fs = require('fs')
 const path = require('path')
 const { execFileSync } = require('child_process')
+const { createHmac } = require('crypto')
 
 const DIR = path.join(process.env.E2E_OUT, 'nube_storage')
 const SERVICE = process.env.E2E_SERVICE_KEY
@@ -22,8 +25,28 @@ const pasar = (req, res, port, ruta) => {
 }
 const responder = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)) }
 
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+const firmar = (payload) => {
+  const head = b64({ alg: 'HS256', typ: 'JWT' })
+  const body = b64({ iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600, ...payload })
+  return `${head}.${body}.${createHmac('sha256', process.env.E2E_JWT_SECRET).update(`${head}.${body}`).digest('base64url')}`
+}
+
 http.createServer((req, res) => {
   const u = req.url.split('?')[0]
+  if (u === '/auth/v1/token' && req.method === 'POST' && req.url.includes('grant_type=password')) {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      let b = {}
+      try { b = JSON.parse(Buffer.concat(chunks).toString()) } catch { /* vacío */ }
+      const id = sql("select id from auth.users where email = :'a0' and encrypted_password = crypt(:'a1', encrypted_password)",
+        String(b.email ?? ''), String(b.password ?? '')).trim()
+      if (!id) return responder(res, 400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' })
+      responder(res, 200, { access_token: firmar({ sub: id, role: 'authenticated' }), token_type: 'bearer', expires_in: 3600 })
+    })
+    return
+  }
   if (u.startsWith('/rest/v1')) return pasar(req, res, 3556, req.url.replace(/^\/rest\/v1/, '') || '/')
   if (u === '/functions/v1/sync-imagen') return pasar(req, res, 3558, '/')
   const pub = u.match(/^\/storage\/v1\/object\/public\/product-images\/(.+)$/)

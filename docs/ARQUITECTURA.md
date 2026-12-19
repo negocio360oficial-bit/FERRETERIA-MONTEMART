@@ -311,13 +311,19 @@ Decisión del cliente (dic. 2026): si se cae el internet, cada caja sigue vendie
 
 ## 10. Programa de Windows
 
-* **Versión 2 (actual, `desktop/`)**: instalador pequeño (NSIS, ~240 KB, `desktop/build.sh <versión>` con `makensis`) que **no trae navegador propio**. Crea accesos directos en el escritorio y el menú Inicio que abren el sistema oficial en **Microsoft Edge** (o Google Chrome) en modo aplicación (`--app=…?escritorio=1`): ventana propia sin barra del navegador. Se instala para el usuario, sin administrador.
-* Motivo: la versión 1 (Electron, ~93 MB) se caía en ciclo en la PC del cliente (pantalla en blanco a los segundos) mientras el mismo sistema funcionaba en su navegador. Con Edge se usa el motor que ya funciona en esa PC, que además se actualiza solo con Windows.
-* Sin internet: igual que en el navegador (service worker + ventas sin conexión en IndexedDB de Edge).
-* El parámetro `?escritorio=1` se recuerda en `sessionStorage` de esa ventana para ocultar el botón de descarga (`src/lib/desktop.tsx`).
-* Actualizaciones: las pantallas del sistema se actualizan solas (service worker). El instalador casi nunca cambia. `descargas/escritorio.json` (versión, archivo, SHA-256) lo sigue leyendo el actualizador de la versión 1, que instaló la 2 automáticamente en silencio (`/S /RELANZAR`) y quitó el programa anterior.
+* **Versión 3 (actual): un solo programa** para todas las computadoras, «Ferretería MonteMart para Windows»
+  (`descargas/FerreteriaMonteMart-Setup.exe`, lo arma `servidor/windows/build-windows.sh <versión>`). Al instalar se elige
+  **Computadora principal** (el servidor de la tienda, §11) o **Caja**. El acceso directo «Ferretería MonteMart» abre
+  `montemart.exe` (lanzador, `servidor/lanzador/`, sin consola) que abre el sistema en su propia ventana de Edge/Chrome
+  en modo aplicación; la persona nunca escribe direcciones. Detalle en §11.5.
+* El parámetro `?escritorio=N` se recuerda en `sessionStorage` de esa ventana para ocultar el botón de descarga
+  (`src/lib/desktop.tsx`): `3` = programa único (la caja abre la nube solo si no encuentra la principal), `1` = versión 2
+  (solo abría la nube): ahí se muestra el aviso «Hay un programa nuevo…» para reinstalar.
+* Versión 2 (accesos directos a Edge con la nube) y versión 1 (Electron): en el historial de git (`desktop/`). El
+  actualizador de la versión 1 sigue leyendo `descargas/escritorio.json` y ejecuta el instalador con `/S /RELANZAR`
+  (queda como caja). El instalador 3 quita los accesos directos y registros de la versión 2 y del instalador aparte del
+  servidor.
 * El instalador no está firmado: SmartScreen puede pedir «Más información» → «Ejecutar de todas formas».
-* La versión 1 (Electron) queda en el historial de git (`desktop/` hasta el commit b04b954).
 
 ## 11. Servidor de la tienda (híbrido: funciona completo sin internet)
 
@@ -351,7 +357,7 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
 - La copia se escribe en una sola transacción. Cada servidor recibe al vincularse su propio rango de identificadores
   numéricos (`id_base` = n × 10¹², el primero empieza en 1 000 000 000 000) para no chocar con la nube ni con otros
   servidores. Si la tienda tiene cambios que aún no llegan a la nube, **no se puede volver a copiar encima**.
-- Windows: `servidor/windows/build-windows.sh <versión>` arma `descargas/MonteMartServidor-Setup.exe` (PostgreSQL
+- Windows: `servidor/windows/build-windows.sh <versión>` arma `descargas/FerreteriaMonteMart-Setup.exe` (PostgreSQL
   recortado, PostgREST, Visual C++ de Microsoft, la aplicación). Se instala como servicio `MonteMartServidor`
   (cuenta NETWORK SERVICE, arranque automático, reinicio si falla). Datos en `C:\ProgramData\MonteMart Servidor`
   (solo sistema/administradores/servicio). Regla de firewall para el puerto 8080. Desinstalar **no** borra los datos.
@@ -443,3 +449,36 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
   en esta computadora» (para las cajas: también el programa de Windows, que abre la página de la nube).
 - Tener en cuenta: desde la página de internet (https) no se puede comprobar antes si el servidor responde; si está
   apagado, el navegador muestra su error y se vuelve atrás con «Quedarme aquí».
+
+### 11.5 Un solo programa: primera configuración con usuario y contraseña (versión 3)
+
+- **Sin código de vinculación.** La primera vez que se abre el programa en la computadora principal se ve «Primera
+  configuración» (`servidor/panel.go`): la dueña escribe su usuario y contraseña de la nube. El programa
+  (`servidor/primera.go`, solo desde la propia computadora) inicia sesión en la nube (`/auth/v1/token`), lista sus
+  empresas (`my_context`; si hay varias, pide elegir) y llama con la sesión de ESE usuario a
+  `public.sync_link_auto(p_company, p_name, p_reemplazar)` (migración `20261226000001`, prueba
+  `21_servidor_local_vinculo_automatico.sql`): exige `empresa.editar` (`app.deny` y bitácora si no), crea y canjea el
+  vínculo en una sola transacción y devuelve el token del nodo. Nombre del nodo = nombre de la computadora.
+- **Una sola principal por empresa.** Si ya hay una activa responde `ya_hay_principal` (nombre, último contacto); solo
+  con confirmación expresa («Usar esta computadora como la principal») revoca la anterior (token anulado, bitácora con
+  el motivo) y vincula la nueva con su propio `id_base`.
+- **Sin internet al configurar:** el panel muestra «Sin internet. En cuanto vuelva la conexión, esta computadora se
+  configura sola». Usuario y contraseña quedan **solo en memoria** (nunca en disco) y se reintenta cada 30 s. Si la copia
+  inicial se corta a mitad, se reintenta sola con el token ya guardado. Un reinicio de la computadora mientras espera
+  obliga a escribirlos de nuevo. La primera configuración necesita internet una vez (para copiar usuarios y datos).
+- **Las cajas encuentran la principal solas:** la principal contesta en UDP 8089 (`servidor/descubrir.go`, solo si ya
+  está configurada, solo a direcciones privadas) con `{montemart, puerto, nodo_id, nodo, empresa_id, empresa}`. El
+  lanzador de la caja (`servidor/lanzador/`) prueba primero la última principal usada (`%LOCALAPPDATA%\MonteMart\caja.json`),
+  si no pregunta por difusión (general y dirigida a cada red), prefiere la principal conocida por `nodo_id` y comprueba
+  `/auth/v1/health`. Si no la encuentra pero hay internet abre el sistema en línea (`?escritorio=3`); si tampoco, un
+  aviso con «Reintentar». En la principal el lanzador espera hasta 90 s a que arranque el servicio y abre
+  `http://127.0.0.1:8080/` (`-estado` abre la página de estado).
+- **Instalador** (`servidor/windows/installer.nsi`, administrador): página «¿Qué computadora es esta?». Principal = todo
+  lo de §11 + regla de firewall UDP 8089 + accesos «estado» y «restaurar respaldo» en el menú Inicio. Caja = solo el
+  lanzador + regla de firewall para recibir la respuesta. Una computadora que ya tiene los datos de la tienda sigue como
+  principal. Silencioso: `/S [/ROL=principal|caja]` (la actualización automática de la principal lo usa sin `/ROL`).
+  `descargas/servidor.json` y `escritorio.json` apuntan al mismo instalador.
+- Prueba: `e2e/servidor_local.sh` configura con usuario y contraseña (cajera rechazada, contraseña equivocada
+  rechazada, sin internet queda esperando y se configura sola al volver), y comprueba que el lanzador encuentra la
+  principal (`montemart-lanzador -buscar`). `nube_proxy.cjs` simula `/auth/v1/token` (contraseña verificada con
+  `crypt`, JWT firmado con el secreto local de la prueba).

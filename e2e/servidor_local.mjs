@@ -4,6 +4,7 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import dgram from 'node:dgram'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright')
@@ -19,7 +20,17 @@ const localSql = (q) => execFileSync('psql', ['-At', '-h', '127.0.0.1', '-p', '5
   { encoding: 'utf8', env: { ...process.env, PGPASSWORD: srvConf().pg_password } }).trim()
 const nubeSql = (q) => execFileSync('psql', ['-At', '-d', 'erp_nube', '-c', q], { encoding: 'utf8' }).trim()
 
+// Pregunta en la red quién es la computadora principal (como hace el programa en las cajas).
+function buscarPrincipal() {
+  return new Promise((resolve) => {
+    const so = dgram.createSocket('udp4')
+    const t = setTimeout(() => { so.close(); resolve(null) }, 1500)
+    so.on('message', (m, r) => { clearTimeout(t); so.close(); resolve({ ...JSON.parse(m.toString()), ip: r.address }) })
+    so.send('MONTEMART?', 18089, '127.0.0.1')
+  })
+}
 let srv
+let nubePid = Number(process.env.NUBE_PID)
 async function startServer() {
   srv = spawn('su', ['postgres', '-c', process.env.SRV_CMD], { stdio: ['ignore', 'ignore', 'pipe'], detached: true })
   srv.stderr.on('data', (d) => process.env.E2E_VERBOSE && process.stderr.write(d))
@@ -65,12 +76,39 @@ try {
     const { ctx, page } = await newPage(browser)
     await page.goto(`${BASE}/`)
     ok(page.url().endsWith('/servidor/'), 'Sin vincular, el servidor muestra su página de instalación')
-    await page.getByPlaceholder('XXXXX-XXXXX').fill('ZZZZZ-ZZZZZ')
-    await page.getByRole('button', { name: 'Vincular y copiar datos' }).click()
-    await waitOk(page.getByText(/no válido o vencido/).first().waitFor({ timeout: 15000 }), 'Un código equivocado se rechaza')
-    await page.getByPlaceholder('XXXXX-XXXXX').fill(process.env.E2E_CODE)
-    await page.getByRole('button', { name: 'Vincular y copiar datos' }).click()
-    await waitOk(page.getByText(/✔ Listo: Ferretería E2E/).first().waitFor({ timeout: 60000 }), 'Con el código correcto se vincula y copia los datos')
+    ok(await buscarPrincipal() === null, 'Sin configurar, no se anuncia en la red a las cajas')
+    // Un código equivocado (vinculación de respaldo, por código) se rechaza.
+    const rc = await fetch(`${BASE}/servidor/api/vincular`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ codigo: 'ZZZZZ-ZZZZZ' }) }).then((x) => x.json())
+    ok(rc.ok === false && /no válido o vencido/.test(rc.message), 'Un código de vinculación equivocado se rechaza')
+    await waitOk(page.getByText('Primera configuración').first().waitFor({ timeout: 10000 }), 'Sin configurar, el programa pide la primera configuración')
+    // Una cajera no puede convertir su computadora en la principal.
+    await page.getByLabel('Usuario o correo').fill('cajero@e2e.local')
+    await page.getByLabel('Contraseña').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Entrar y configurar' }).click()
+    await waitOk(page.getByText(/Solo la dueña o un administrador/).first().waitFor({ timeout: 15000 }), 'Un usuario sin permiso no puede configurar la principal')
+    // Contraseña equivocada.
+    await page.getByLabel('Usuario o correo').fill('dueno@e2e.local')
+    await page.getByLabel('Contraseña').fill('equivocada')
+    await page.getByRole('button', { name: 'Entrar y configurar' }).click()
+    await waitOk(page.getByText('Usuario o contraseña incorrectos').first().waitFor({ timeout: 15000 }), 'Con la contraseña equivocada no se configura')
+    ok(nubeSql('select count(*) from app.sync_nodes where status = \'activo\'') === '0', 'Los intentos fallidos no vinculan nada en la nube')
+    // Sin internet: queda esperando y se configura sola cuando vuelve.
+    process.kill(nubePid)
+    await new Promise((r) => setTimeout(r, 500))
+    await page.getByLabel('Contraseña').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Entrar y configurar' }).click()
+    await waitOk(page.getByText(/Sin internet\. En cuanto vuelva la conexión/).first().waitFor({ timeout: 15000 }), 'Sin internet, la configuración queda esperando la conexión')
+    ok(!JSON.stringify(srvConf()).includes(PASSWORD), 'La contraseña no se guarda en el disco mientras espera')
+    await new Promise((r) => setTimeout(r, 3000))
+    nubePid = spawn('node', ['e2e/nube_proxy.cjs'], { stdio: 'ignore' }).pid
+    await waitOk(page.waitForURL((u) => !u.pathname.startsWith('/servidor'), { timeout: 90000 }), 'Al volver el internet se configura sola y abre el sistema')
+    const est = await fetch(`${BASE}/servidor/api/estado`).then((x) => x.json())
+    const anuncio = await buscarPrincipal()
+    ok(anuncio?.puerto === 8090 && anuncio?.empresa === 'Ferretería E2E' && anuncio?.nodo_id === srvConf().nodo_id, `Las cajas la encuentran en la red (${JSON.stringify(anuncio)})`)
+    // El programa de las cajas (lanzador) encuentra la principal con la misma búsqueda.
+    const lz = JSON.parse(execFileSync('servidor/dist/montemart-lanzador', ['-buscar', '-puerto', '18089', '-destino', '127.0.0.1'], { encoding: 'utf8' }))
+    ok(lz.url === 'http://127.0.0.1:8090/' && lz.nodo_id === srvConf().nodo_id, `El programa de la caja encuentra la principal sin escribir direcciones (${lz.url})`)
+    ok(est.vinculado && est.copia_inicial && est.empresa === 'Ferretería E2E', `Quedó como la principal de la empresa (${est.empresa} · ${est.nodo})`)
     ok(localSql('select count(*) from public.products') === nubeSql('select count(*) from public.products'), 'Los productos quedaron copiados')
     ok(localSql('select count(*) from public.sales') === nubeSql('select count(*) from public.sales'), 'Las ventas quedaron copiadas')
     ok(localSql('select count(*) from auth.users') === '2', 'Las cuentas de la empresa quedaron copiadas')
@@ -91,7 +129,7 @@ try {
   }
 
   // ------------------------------------------------ se apaga la nube
-  process.kill(Number(process.env.NUBE_PID))
+  process.kill(nubePid)
   await new Promise((r) => setTimeout(r, 500))
   let nubeCaida = false
   try { await fetch('http://127.0.0.1:3557/rest/v1/') } catch { nubeCaida = true }

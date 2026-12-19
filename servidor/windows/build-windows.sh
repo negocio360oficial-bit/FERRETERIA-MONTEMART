@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Arma el instalador del servidor de la tienda para Windows.
+# Arma el instalador único de Ferretería MonteMart para Windows (computadora principal o caja).
 # Requiere: Go, makensis (apt-get install nsis), unzip y el sitio compilado (npm run build).
 # Descarga (una vez, a servidor/dist/cache) y verifica por SHA-256:
 #   PostgreSQL 16.6 (binarios oficiales EDB), PostgREST 12.2.3, Visual C++ Redistributable (Microsoft).
-# Resultado: descargas/MonteMartServidor-Setup.exe y descargas/servidor.json
+# Resultado: descargas/FerreteriaMonteMart-Setup.exe, descargas/servidor.json (lo lee la actualización
+# automática de la computadora principal) y descargas/escritorio.json (lo lee el programa de la versión 1).
 # Uso: bash servidor/windows/build-windows.sh <version>
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -28,7 +29,7 @@ fi
 rm -rf "$STAGE" && mkdir -p "$STAGE/pgsql" "$STAGE/app"
 # Servidor (con las migraciones actuales dentro).
 bash ../build.sh "$VERSION" >/dev/null
-cp ../dist/montemart-servidor.exe "$STAGE/"
+cp ../dist/montemart-servidor.exe ../dist/montemart.exe "$STAGE/"
 unzip -q -j -o "$CACHE/pgrst.zip" '*/postgrest.exe' -d "$STAGE"
 cp "$CACHE/vc_redist.x64.exe" "$STAGE/"
 
@@ -49,8 +50,10 @@ cp -r "$ROOT/assets" "$ROOT/brand" "$STAGE/app/"
 
 makensis -V2 -DVERSION="$VERSION" installer.nsi
 mkdir -p "$ROOT/descargas"
-mv MonteMartServidor-Setup.exe "$ROOT/descargas/"
-SHA=$(sha256sum "$ROOT/descargas/MonteMartServidor-Setup.exe" | cut -d' ' -f1)
-printf '{"version":"%s","archivo":"MonteMartServidor-Setup.exe","sha256":"%s"}\n' "$VERSION" "$SHA" > "$ROOT/descargas/servidor.json"
+mv FerreteriaMonteMart-Setup.exe "$ROOT/descargas/"
+rm -f "$ROOT/descargas/MonteMartServidor-Setup.exe"
+SHA=$(sha256sum "$ROOT/descargas/FerreteriaMonteMart-Setup.exe" | cut -d' ' -f1)
+printf '{"version":"%s","archivo":"FerreteriaMonteMart-Setup.exe","sha256":"%s"}\n' "$VERSION" "$SHA" > "$ROOT/descargas/servidor.json"
+printf '{\n  "version": "%s",\n  "file": "FerreteriaMonteMart-Setup.exe",\n  "sha256": "%s"\n}\n' "$VERSION" "$SHA" > "$ROOT/descargas/escritorio.json"
 rm -rf "$STAGE"
 ls -la "$ROOT/descargas"

@@ -119,6 +119,9 @@ func arrancar(r Rutas) (func(), error) {
 	go s.sync.run(ctx)
 	s.respaldos = newRespaldador(r, cfg)
 	go s.respaldos.run(ctx)
+	s.primera = newPrimera(s.copia, s.sync.ahora)
+	go s.primera.run(ctx)
+	go anunciar(ctx, cfg)
 	s.version = &verificador{}
 	go s.version.run(ctx)
 	srv := &http.Server{Handler: s.routes(), ReadHeaderTimeout: 15 * time.Second}
