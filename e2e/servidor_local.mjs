@@ -266,6 +266,8 @@ try {
         (select count(*) from public.document_sequences), (select coalesce(sum(next_number), 0) from public.document_sequences))`
     const hn = nubeSql(huella), ht = localSql(huella)
     ok(hn === ht, `Sin descuadres: ventas, pagos, inventario, caja y numeración iguales en la nube y la tienda (${ht})`)
+    ok(nubeSql('select lan_urls from app.sync_nodes where status = \'activo\'') === '{http://192.168.50.10:8090}',
+      'El servidor informó a la nube su dirección en la red del local (para que las cajas lo encuentren)')
     // Fotos: la cargada en la tienda sube a la nube (función sync-imagen) y la vieja sin uso se borra.
     {
       const fotoTienda = localSql("select image_url from public.products where code = 'CLAVO'")

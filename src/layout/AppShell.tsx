@@ -14,6 +14,7 @@ import { DownloadWindowsLink, isDesktopApp } from '@/lib/desktop'
 import { servidorLocal } from '@/lib/servidor'
 import { deactivateSnapshot } from '@/modules/offline/storage'
 import { NubeSyncEstado, TiendaActivaAviso } from '@/modules/empresa/SyncEstado'
+import { SinInternetAviso } from '@/modules/empresa/TiendaConexion'
 
 /** Título de la sección según la ruta (se toma de los botones del panel). */
 function sectionTitle(pathname: string) {
@@ -201,6 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {open && <MenuDrawer onClose={() => setOpen(false)} />}
 
       <TiendaActivaAviso companyId={company?.company_id} />
+      {!online && <SinInternetAviso />}
 
       <main key={location.pathname} className={cx('flex-1 overflow-y-auto', isHome ? 'p-2 sm:p-3' : 'p-3 sm:p-5')}>{children}</main>
 

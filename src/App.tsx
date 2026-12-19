@@ -17,6 +17,10 @@ import { useOnline } from '@/modules/offline/connectivity'
 import { snapshotUsable } from '@/modules/offline/logic'
 import { useAutoSync, useSnapshot } from '@/modules/offline/sync'
 import { UpdateBanner } from '@/modules/offline/UpdateBanner'
+import { IrAlServidor, SinInternetPantalla } from '@/modules/empresa/TiendaConexion'
+import { useQueryClient } from '@tanstack/react-query'
+import { servidorLocal } from '@/lib/servidor'
+import { abrirSiempre, leerTienda, quedarseEnNube, urlServidor } from '@/lib/tienda'
 
 const DashboardPage = lazy(() => import('@/modules/dashboard/DashboardPage'))
 const EmpresaPage = lazy(() => import('@/modules/empresa/EmpresaPage'))
@@ -72,6 +76,12 @@ const guard = (perms: string[], el: ReactNode) => <RequirePerm perms={perms}>{el
 
 function Private() {
   const { loading, companies, company } = useCompany()
+  const online = useOnline()
+  const qc = useQueryClient()
+  // Al volver la conexión se reintenta lo que falló (empresa, permisos…).
+  useEffect(() => { if (online) void qc.refetchQueries({ predicate: (q) => q.state.status === 'error' }) }, [online, qc])
+  // Sin conexión y sin los datos de la empresa: explicar qué hacer (no quedarse cargando).
+  if (!online && !company) return <SinInternetPantalla />
   if (loading) return <Spinner label="Cargando su empresa…" />
   if (companies.length === 0) return <CreateCompanyPage />
   if (company?.locked && company.role_code !== 'superadmin') return <SistemaCerradoPage message={company.lock_message} />
@@ -150,12 +160,19 @@ export default function App() {
   // la venta que está haciendo.
   const [offlineMode, setOfflineMode] = useState(false)
   useEffect(() => { if (!online && snapshotUsable(snap)) setOfflineMode(true) }, [online, snap])
+  // Empresa con servidor de la tienda: sin internet (o siempre, si se eligió en esta
+  // computadora) la caja pasa a ese servidor, que funciona completo sin internet.
+  const [quedarse, setQuedarse] = useState(quedarseEnNube)
+  const urlTienda = servidorLocal || quedarse ? null : urlServidor(leerTienda())
   if (!supabaseConfigured) {
     return (
       <div className="mx-auto mt-20 max-w-lg p-4">
         <ErrorBox error={friendlyError({ message: 'Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY (ver .env.example).' })} />
       </div>
     )
+  }
+  if (urlTienda && (abrirSiempre() || !online) && !(offlineMode && snapshotUsable(snap))) {
+    return <IrAlServidor url={urlTienda} motivo={online ? 'siempre' : 'sin_internet'} onQuedarse={() => setQuedarse(true)} />
   }
   if (offlineMode && snapshotUsable(snap)) {
     return <><UpdateBanner /><OfflinePos snap={snap} onExit={online ? () => setOfflineMode(false) : undefined} /></>

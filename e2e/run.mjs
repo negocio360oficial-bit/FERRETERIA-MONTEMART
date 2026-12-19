@@ -83,6 +83,8 @@ async function newPage(browser) {
       }
       return route.fulfill({ status: 404, contentType: 'application/json', body: '{"message":"no disponible en E2E"}' })
     }
+    // Servidor de la tienda simulado (dirección de la red del local informada a la nube).
+    if (url.host === '192.168.50.10:8090') return route.fulfill({ contentType: 'text/html', body: '<h1>Servidor de la tienda (simulado)</h1>' })
     blocked.push(req.url())
     return route.abort()
   }
@@ -298,6 +300,65 @@ try {
     await page.getByText('Marcada como revisada').waitFor({ timeout: 10000 })
     ok(sql("select count(*) from public.offline_sales where reviewed_at is not null") === '1', 'La revisión queda guardada')
     ok(sql("select count(*) from public.audit_logs where action = 'venta_sin_conexion_revisada'") === '1', 'La revisión queda en la bitácora')
+    await ctx.close()
+  }
+
+  // ---------------------------------------------------------------- Sin internet y servidor de la tienda
+  {
+    // a) La empresa no tiene servidor: la pantalla de ingreso explica qué hacer.
+    const { ctx, page } = await newPage(browser)
+    await page.goto('http://app.local/index.html#/login')
+    net.cut = true
+    await page.getByLabel('Usuario o correo').fill('cajero@e2e.local')
+    await page.getByLabel('Contraseña').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Ingresar' }).click()
+    await page.getByTestId('login-sin-internet').getByText(/instale el servidor de la tienda/).waitFor({ timeout: 20000 })
+      .then(() => ok(true, 'Sin internet y sin servidor, el ingreso explica que hay que instalar el servidor de la tienda'),
+        () => ok(false, 'Sin internet y sin servidor, el ingreso explica que hay que instalar el servidor de la tienda'))
+    net.cut = false
+    await ctx.close()
+  }
+  {
+    // b) La empresa vincula un servidor, que informa su dirección en la red del local.
+    sql(`select set_config('request.jwt.claim.sub', '${USERS['dueno@e2e.local'].id}', false);
+      select public.sync_report_urls(public.sync_link_claim(public.sync_link_create((select id from public.companies limit 1), 'Servidor E2E')->>'code')->>'token',
+        array['http://192.168.50.10:8090'])`)
+    const { ctx, page } = await newPage(browser)
+    await login(page, 'dueno@e2e.local')
+    const enlace = page.getByTestId('abrir-servidor')
+    await enlace.waitFor({ timeout: 15000 }).catch(() => undefined)
+    ok(await enlace.getAttribute('href').catch(() => null) === 'http://192.168.50.10:8090/', 'Con internet, la nube ofrece abrir el sistema desde el servidor de la tienda')
+
+    // Se cae el internet: la caja pasa al servidor de la tienda.
+    net.cut = true
+    await page.reload()
+    await page.getByText('Sin internet: pasando al servidor de la tienda').waitFor({ timeout: 25000 })
+      .then(() => ok(true, 'Sin internet, el sistema ofrece pasar solo al servidor de la tienda'), () => ok(false, 'Sin internet, el sistema ofrece pasar solo al servidor de la tienda'))
+    await page.getByRole('button', { name: 'Quedarme aquí' }).click()
+    const aviso = page.getByTestId('pantalla-sin-internet').or(page.getByTestId('aviso-sin-internet'))
+    await aviso.waitFor({ timeout: 10000 })
+      .then(() => ok(true, 'Si se queda en la nube, un aviso explica qué pasa y cómo abrir el servidor (sin quedarse «cargando»)'), () => ok(false, 'Si se queda en la nube, un aviso explica qué pasa y cómo abrir el servidor (sin quedarse «cargando»)'))
+    await aviso.getByRole('link', { name: 'Abrir el servidor de la tienda' }).click()
+    await page.waitForURL('http://192.168.50.10:8090/', { timeout: 10000 })
+      .then(() => ok(true, 'El aviso lleva al servidor de la tienda'), () => ok(false, 'El aviso lleva al servidor de la tienda'))
+
+    // En otra ventana (sin «quedarme aquí»), pasa sola al terminar la cuenta regresiva.
+    const p2 = await ctx.newPage()
+    await p2.goto('http://app.local/index.html#/')
+    await p2.waitForURL('http://192.168.50.10:8090/', { timeout: 40000 })
+      .then(() => ok(true, 'Sin internet, la caja pasa sola al servidor de la tienda'), () => ok(false, 'Sin internet, la caja pasa sola al servidor de la tienda'))
+    net.cut = false
+
+    // «Abrir siempre desde el servidor en esta computadora».
+    const p3 = await ctx.newPage()
+    await p3.goto('http://app.local/index.html#/')
+    await p3.getByRole('button', { name: 'Quedarme aquí' }).click({ timeout: 25000 }).catch(() => undefined)
+    await p3.getByTestId('abrir-servidor').waitFor({ timeout: 15000 }).catch(() => undefined)
+    await p3.getByLabel('Abrir siempre desde el servidor en esta computadora').check()
+    const p4 = await ctx.newPage()
+    await p4.goto('http://app.local/index.html#/')
+    await p4.getByText('Abriendo el servidor de la tienda').waitFor({ timeout: 15000 })
+      .then(() => ok(true, 'Con «abrir siempre», la computadora abre el servidor de la tienda aunque haya internet'), () => ok(false, 'Con «abrir siempre», la computadora abre el servidor de la tienda aunque haya internet'))
     await ctx.close()
   }
 } finally {

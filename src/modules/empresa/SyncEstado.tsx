@@ -3,6 +3,7 @@ import { CloudOff, RefreshCw, Store } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { servidorLocal } from '@/lib/servidor'
 import { cx } from '@/components/ui'
+import { abrirSiempre, guardarTienda, setAbrirSiempre, urlServidor, leerTienda } from '@/lib/tienda'
 
 type EstadoSync = { ultimo_ok?: string; error?: string; pendientes?: number; conflictos?: number; errores?: number }
 
@@ -48,14 +49,21 @@ export function NubeSyncEstado() {
 
 /** Aviso en la nube cuando la empresa trabaja con el servidor de la tienda. */
 export function TiendaActivaAviso({ companyId }: { companyId?: string }) {
-  const [st, setSt] = useState<{ activo: boolean; nombre?: string; ultimo_contacto?: string } | null>(null)
+  const [st, setSt] = useState<{ activo: boolean; nombre?: string; ultimo_contacto?: string; direcciones?: string[] } | null>(null)
+  const [siempre, setSiempre] = useState(abrirSiempre)
   useEffect(() => {
     if (servidorLocal || !companyId) return
     let vivo = true
-    void supabase.rpc('sync_store_status', { p_company: companyId }).then(({ data }) => { if (vivo) setSt(data ?? null) })
+    void supabase.rpc('sync_store_status', { p_company: companyId }).then(({ data, error }) => {
+      if (!vivo || error) return
+      setSt(data ?? null)
+      guardarTienda(companyId, data) // para encontrar el servidor cuando no haya internet
+      if (!data?.activo) setAbrirSiempre(false)
+    })
     return () => { vivo = false }
   }, [companyId])
   if (servidorLocal || !st?.activo) return null
+  const url = urlServidor(leerTienda())
   return (
     <div data-testid="aviso-tienda" className="no-print flex shrink-0 items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
       <Store className="size-4 shrink-0" />
@@ -64,6 +72,15 @@ export function TiendaActivaAviso({ companyId }: { companyId?: string }) {
         aquí puede consultarlos y editar catálogo, clientes y configuración.
         {st.ultimo_contacto && <> Última conexión de la tienda: {haceCuanto(st.ultimo_contacto)}.</>}
       </span>
+      {url && (
+        <span className="ml-auto flex shrink-0 flex-wrap items-center gap-3">
+          <a href={url} className="font-semibold text-emerald-800 underline" data-testid="abrir-servidor">Abrir desde el servidor de la tienda</a>
+          <label className="flex items-center gap-1">
+            <input type="checkbox" checked={siempre} onChange={(e) => { setAbrirSiempre(e.target.checked); setSiempre(e.target.checked) }} />
+            Abrir siempre desde el servidor en esta computadora
+          </label>
+        </span>
+      )}
     </div>
   )
 }

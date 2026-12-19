@@ -323,7 +323,8 @@ Decisión del cliente (dic. 2026): si se cae el internet, cada caja sigue vendie
 
 **Etapas 1, 2 y 3 implementadas** (`servidor/`, migraciones `20261221000001_servidor_local_vinculo.sql`,
 `20261222000001_servidor_local_sync.sql`, `20261223000001_servidor_local_recuperacion.sql` y
-`20261224000001_servidor_local_imagenes.sql`, Edge Function `sync-imagen`, pruebas `supabase/tests/16_…` a `19_…`,
+`20261224000001_servidor_local_imagenes.sql`, `20261225000001_servidor_local_direcciones.sql`, Edge Function
+`sync-imagen`, pruebas `supabase/tests/16_…` a `20_…`,
 `servidor/*_test.go` y `e2e/servidor_local.sh`).
 
 Una computadora de la ferretería que queda encendida lleva el **sistema completo**:
@@ -427,3 +428,18 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
 - `local_srv.imagenes_nube` anota lo igualado; los errores se reintentan solos (cada vez más espaciado). El panel
   muestra las fotos por igualar. La tienda borra sus fotos que ningún producto usa desde hace más de un día.
 - La prueba `e2e/servidor_local.sh` corre la función real con Deno (`DENO_BIN`, p. ej. `npm i -g deno`).
+
+### 11.4 Las cajas encuentran el servidor (sin internet)
+
+- El servidor informa a la nube sus direcciones en la red del local (`sync_report_urls`, con su token; al cambiar o
+  cada hora). Solo se aceptan `http://` de redes privadas con puerto (`app.lan_url_ok`), nunca un sitio de internet.
+- La nube se las da a los miembros (`sync_store_status` → `direcciones`) y la aplicación las recuerda en la computadora
+  (`src/lib/tienda.ts`, preferencia de la computadora, no dato del negocio).
+- **Sin internet** en la aplicación de la nube: si la empresa tiene servidor, pantalla «pasando al servidor de la
+  tienda» (8 s, «Ir ahora» / «Quedarme aquí»); si no lo tiene, el ingreso y la franja roja explican que solo se puede
+  seguir vendiendo en un turno ya abierto y cómo instalar el servidor. Con sesión pero sin datos de la empresa se
+  muestra una pantalla de «sin internet» en vez de quedarse cargando.
+- Con internet, el aviso de la nube ofrece «Abrir desde el servidor de la tienda» y «Abrir siempre desde el servidor
+  en esta computadora» (para las cajas: también el programa de Windows, que abre la página de la nube).
+- Tener en cuenta: desde la página de internet (https) no se puede comprobar antes si el servidor responde; si está
+  apagado, el navegador muestra su error y se vuelve atrás con «Quedarme aquí».

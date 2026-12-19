@@ -6,6 +6,8 @@ import { friendlyError } from '@/lib/errors'
 import { loginToEmail } from '@/lib/usuario'
 import { AuthLayout } from './AuthLayout'
 import { DownloadWindowsLink } from '@/lib/desktop'
+import { useOnline } from '@/modules/offline/connectivity'
+import { LoginSinInternet } from '@/modules/empresa/TiendaConexion'
 
 export default function LoginPage() {
   const { signIn } = useAuth()
@@ -13,6 +15,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const online = useOnline()
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -32,7 +35,7 @@ export default function LoginPage() {
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Usuario o correo" hint="Los cajeros sin correo escriben solo su nombre de usuario">{(id) => <Input id={id} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
         <Field label="Contraseña">{(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
-        <ErrorBox error={error} />
+        {online ? <ErrorBox error={error} /> : <LoginSinInternet />}
         <Button type="submit" loading={busy} className="w-full">Ingresar</Button>
         <Link to="/recuperar" className="text-center text-sm text-brand-700 hover:underline">¿Olvidó su contraseña?</Link>
       </form>

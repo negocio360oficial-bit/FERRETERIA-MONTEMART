@@ -74,7 +74,7 @@ cat > "$OUT/srv/datos/servidor.json" <<JSON
  "nube_url": "http://127.0.0.1:3557", "nube_clave": "$(node e2e/jwt.mjs anon)"}
 JSON
 chown -R postgres "$OUT"
-export SRV_CMD="cd $OUT/srv && exec env MONTEMART_SYNC_SEGUNDOS=2 ./montemart-servidor -datos $OUT/srv/datos -pgbin $PGBIN -postgrest $OUT/srv/postgrest -app $OUT/site"
+export SRV_CMD="cd $OUT/srv && exec env MONTEMART_SYNC_SEGUNDOS=2 MONTEMART_DIRECCIONES=http://192.168.50.10:8090 ./montemart-servidor -datos $OUT/srv/datos -pgbin $PGBIN -postgrest $OUT/srv/postgrest -app $OUT/site"
 cleanup() { pkill -INT -f "montemart-servidor -datos $OUT" 2>/dev/null || true; sleep 2; pkill -f "$OUT/srv/postgrest" 2>/dev/null || true; su postgres -c "$PGBIN/pg_ctl -D $OUT/srv/datos/basedatos -m fast stop" >/dev/null 2>&1 || true; kill $NUBE_PID $PGRST_NUBE $FUNC_PID 2>/dev/null || true; pkill -f "node e2e/nube_proxy.cjs" 2>/dev/null || true; }
 trap cleanup EXIT
 node e2e/servidor_local.mjs

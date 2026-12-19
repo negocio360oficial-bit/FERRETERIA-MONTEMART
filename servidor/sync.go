@@ -28,6 +28,8 @@ type sincronizador struct {
 	despertar chan struct{}
 
 	ultimaLimpiezaImg time.Time
+	dirInformadas     string
+	dirInformadasEn   time.Time
 }
 
 const (
@@ -106,6 +108,9 @@ func (s *sincronizador) ciclo(ctx context.Context) error {
 	}
 	if err := s.imagenes(ctx); err != nil {
 		return fmt.Errorf("fotos: %w", err)
+	}
+	if err := s.informarDirecciones(ctx); err != nil {
+		return fmt.Errorf("direcciones: %w", err)
 	}
 	// Lo enviado hace más de 7 días ya no hace falta.
 	_, _ = s.cop.pool.Exec(ctx, `delete from app.sync_changes
