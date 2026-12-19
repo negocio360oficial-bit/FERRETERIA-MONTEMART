@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { configureProbe, trackedFetch } from '@/modules/offline/connectivity'
+import { servidorLocal } from '@/lib/servidor'
 
 // Proyecto Supabase "FERRETERIA MONTEMART".
 // La URL y la clave PUBLICABLE son públicas por diseño (van dentro del sitio
@@ -9,8 +10,9 @@ import { configureProbe, trackedFetch } from '@/modules/offline/connectivity'
 const DEFAULT_URL = 'https://tygpjsdbferfkohjsyji.supabase.co'
 const DEFAULT_PUBLISHABLE_KEY = 'sb_publishable_q-8C4s47zgzNGyKfiUv9iQ_ejm_mi7q'
 
-const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || DEFAULT_URL
-const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || DEFAULT_PUBLISHABLE_KEY
+// En el servidor de la tienda se usa esa computadora (misma base, reglas y permisos).
+const url = servidorLocal?.url || (import.meta.env.VITE_SUPABASE_URL as string | undefined) || DEFAULT_URL
+const anonKey = servidorLocal?.anonKey || (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || DEFAULT_PUBLISHABLE_KEY
 
 export const supabaseConfigured = Boolean(url && anonKey)
 

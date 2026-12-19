@@ -22,6 +22,14 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 let failed = 0
 const ok = (cond, label) => { if (cond) console.log(`OK: ${label}`); else { failed++; console.log(`FALLO: ${label}`) } }
 const sql = (q) => execFileSync('psql', ['-At', '-d', 'erp_e2e', '-c', q], { encoding: 'utf8' }).trim()
+// Espera (hasta 5 s) a que un elemento muestre el texto esperado: el contador se actualiza después de guardar.
+async function waitOkText(locator, text, label) {
+  for (let i = 0; i < 25; i++) {
+    if ((await locator.textContent().catch(() => null)) === text) return ok(true, label)
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  ok(false, label)
+}
 const blocked = []
 // Simula que se cae el internet: el sitio sigue disponible (como desde la caché del navegador) pero el servidor no responde.
 const net = { cut: false }
@@ -235,7 +243,7 @@ try {
     await page.getByRole('dialog').getByRole('button', { name: 'Cobrar' }).click()
     const prov = await page.getByText(/Venta guardada: SC-CAJA2-\d+/).textContent({ timeout: 10000 }).catch(() => null)
     ok(!!prov, `La venta se guarda con número provisional (${prov ?? 'ninguno'})`)
-    ok(await page.getByLabel('Ventas pendientes de enviar').textContent() === '1', 'Queda 1 venta pendiente de enviar')
+    await waitOkText(page.getByLabel('Ventas pendientes de enviar'), '1', 'Queda 1 venta pendiente de enviar')
     ok(sql("select count(*) from public.offline_sales") === '0', 'Mientras no hay internet, nada llega al servidor')
 
     // Mientras tanto, otra computadora vendió el último martillo.

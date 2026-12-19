@@ -318,3 +318,39 @@ Decisión del cliente (dic. 2026): si se cae el internet, cada caja sigue vendie
 * Actualizaciones: las pantallas del sistema se actualizan solas (service worker). El instalador casi nunca cambia. `descargas/escritorio.json` (versión, archivo, SHA-256) lo sigue leyendo el actualizador de la versión 1, que instaló la 2 automáticamente en silencio (`/S /RELANZAR`) y quitó el programa anterior.
 * El instalador no está firmado: SmartScreen puede pedir «Más información» → «Ejecutar de todas formas».
 * La versión 1 (Electron) queda en el historial de git (`desktop/` hasta el commit b04b954).
+
+## 11. Servidor de la tienda (híbrido: funciona completo sin internet)
+
+**Etapa 1 implementada** (`servidor/`, migración `20261221000001_servidor_local_vinculo.sql`, pruebas
+`supabase/tests/16_servidor_local_vinculo.sql` y `e2e/servidor_local.sh`).
+
+Una computadora de la ferretería que queda encendida lleva el **sistema completo**:
+
+| Pieza | En la nube | En el servidor de la tienda |
+|---|---|---|
+| Base de datos | Supabase (PostgreSQL) | PostgreSQL 16 (solo escucha en 127.0.0.1:54329) |
+| Reglas, permisos, RLS, RPC | migraciones | **las mismas migraciones**, embebidas en el programa |
+| API | PostgREST de Supabase | PostgREST 12 (127.0.0.1:54330) |
+| Cuentas | Supabase Auth | `/auth/v1` del programa: compara con el **hash bcrypt copiado de la nube** (mismo usuario y contraseña) |
+| `admin-users` | Edge Function | `/functions/v1/admin-users` del programa (mismas reglas; la autorización la decide PostgreSQL) |
+| Imágenes | Storage | carpeta `imagenes/` con las mismas reglas (carpeta = empresa, permiso `productos.editar`) |
+| Aplicación | GitHub Pages | la misma compilación, servida en `http://<servidor>:8080` |
+
+- La aplicación detecta el servidor por `window.__MONTEMART_SERVIDOR__` (lo inyecta el programa en `index.html`)
+  y usa esa dirección en vez de la nube (`src/lib/servidor.ts`, `src/lib/supabase.ts`). Las demás computadoras
+  de la tienda abren `http://<ip del servidor>:8080` (mismo router). Si el servidor se apaga, la caja sigue con el
+  modo sin conexión del navegador (§4.7b).
+- **Vinculación** (una vez, con internet): en la nube, *Configuración → Servidor de la tienda* genera un código de
+  un solo uso (30 min, `sync_link_create`, permiso `empresa.editar`). En el servidor, `http://localhost:8080/servidor/`
+  (solo desde esa computadora) lo canjea por un token (`sync_link_claim`; en la nube solo se guarda su SHA-256) y
+  descarga **solo los datos de su empresa** (`sync_export`), incluidas las cuentas de sus miembros. Revocar
+  (`sync_node_revoke`) invalida el token. Todo queda en la bitácora.
+- La copia se escribe en una sola transacción. Los identificadores numéricos creados en la tienda empiezan en
+  1 000 000 000 000 para no chocar con los de la nube. Si la tienda ya tiene operaciones propias, **no se puede
+  volver a copiar encima** (protege los datos).
+- Windows: `servidor/windows/build-windows.sh <versión>` arma `descargas/MonteMartServidor-Setup.exe` (PostgreSQL
+  recortado, PostgREST, Visual C++ de Microsoft, la aplicación). Se instala como servicio `MonteMartServidor`
+  (cuenta NETWORK SERVICE, arranque automático, reinicio si falla). Datos en `C:\ProgramData\MonteMart Servidor`
+  (solo sistema/administradores/servicio). Regla de firewall para el puerto 8080. Desinstalar **no** borra los datos.
+- **Pendiente (etapa 2): sincronización con la nube en ambos sentidos.** Hasta entonces lo que se hace en la tienda
+  queda en la tienda; no usar el servidor y la nube a la vez para operar.

@@ -4,6 +4,7 @@ import { useActiveCompany } from '@/context/CompanyProvider'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { TipoCambioCard } from '@/modules/caja/TipoCambio'
+import { ServidorTiendaCard } from '@/modules/empresa/ServidorTienda'
 import { Button, Card, ErrorBox, Field, Input, PageHeader, Select, Spinner, Textarea, Toggle, useToast } from '@/components/ui'
 
 type Settings = {
@@ -155,6 +156,7 @@ export default function ConfiguracionPage() {
         {editable && <div className="flex justify-end"><Button type="submit" loading={save.isPending}>Guardar configuración</Button></div>}
       </form>
       <TipoCambioCard className="mt-4" />
+      <ServidorTiendaCard className="mt-4" />
     </>
   )
 }

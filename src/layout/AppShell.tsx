@@ -11,6 +11,7 @@ import { cx, Select, useConfirm, useToast } from '@/components/ui'
 import { assertRpcOk, friendlyError } from '@/lib/errors'
 import { unsentBeforeLeaving } from '@/modules/offline/sync'
 import { DownloadWindowsLink, isDesktopApp } from '@/lib/desktop'
+import { servidorLocal } from '@/lib/servidor'
 import { deactivateSnapshot } from '@/modules/offline/storage'
 
 /** Título de la sección según la ruta (se toma de los botones del panel). */
@@ -207,8 +208,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <span className="hidden sm:inline">|</span>
         <span className="flex items-center gap-1"><User className="size-3" /> {displayLogin(user?.email)} · {company?.role_name}</span>
         <DownloadWindowsLink compact className="ml-auto hidden text-emerald-700 md:inline-flex" />
-        <span className={cx(isDesktopApp() ? 'ml-auto' : 'md:ml-0 ml-auto', 'flex items-center gap-1', online ? 'text-emerald-700' : 'font-semibold text-red-600')}>
-          {online ? <Wifi className="size-3" /> : <WifiOff className="size-3" />} {online ? 'En línea' : 'Sin conexión'}
+        <span className={cx(isDesktopApp() || servidorLocal ? 'ml-auto' : 'md:ml-0 ml-auto', 'flex items-center gap-1', online ? 'text-emerald-700' : 'font-semibold text-red-600')}
+          title={servidorLocal ? 'Trabajando con el servidor de la tienda: no necesita internet' : undefined}>
+          {online ? <Wifi className="size-3" /> : <WifiOff className="size-3" />}{' '}
+          {servidorLocal ? (online ? 'Servidor de la tienda' : 'Sin conexión con el servidor') : online ? 'En línea' : 'Sin conexión'}
         </span>
         <span>|</span>
         <Clock />

@@ -32,3 +32,8 @@ dist-check
 
 # Videos de capacitación generados (pesados)
 videos-capacitacion/
+
+# Servidor local: copias generadas al compilar
+servidor/sql/migraciones/
+servidor/dist/
+servidor/windows/stage/
