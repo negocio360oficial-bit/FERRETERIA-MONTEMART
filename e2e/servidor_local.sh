@@ -3,6 +3,7 @@
 #  - "Nube" simulada: PostgreSQL local (erp_nube) + PostgREST, con las migraciones y datos de prueba.
 #  - El servidor de la tienda (programa en Go) con su propio PostgreSQL y PostgREST.
 #  - Se vincula con un código, copia los datos, se APAGA la nube y se trabaja igual.
+#  - Vuelve la nube: lo hecho en la tienda sube y lo cambiado en la nube baja.
 # Uso: PGHOST=/tmp PGPORT=5433 PGUSER=postgres POSTGREST_BIN=/ruta/postgrest bash e2e/servidor_local.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -36,14 +37,7 @@ CONF
 "$POSTGREST_BIN" "$OUT/nube.conf" > "$OUT/nube.log" 2>&1 &
 PGRST_NUBE=$!
 # Como en Supabase, la API de la nube vive bajo /rest/v1 (intermediario que quita el prefijo).
-node -e "
-const http = require('http');
-http.createServer((req, res) => {
-  const up = http.request({ host: '127.0.0.1', port: 3556, path: req.url.replace(/^\/rest\/v1/, '') || '/', method: req.method, headers: req.headers },
-    (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res) });
-  up.on('error', () => { res.writeHead(502); res.end() });
-  req.pipe(up);
-}).listen(3557, '127.0.0.1');" &
+node e2e/nube_proxy.cjs &
 export NUBE_PID=$!
 for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:3556/ && curl -s -o /dev/null http://127.0.0.1:3557/rest/v1/ && break; sleep 0.5; done
 
@@ -59,7 +53,7 @@ cat > "$OUT/srv/datos/servidor.json" <<JSON
  "nube_url": "http://127.0.0.1:3557", "nube_clave": "$(node e2e/jwt.mjs anon)"}
 JSON
 chown -R postgres "$OUT"
-export SRV_CMD="cd $OUT/srv && exec ./montemart-servidor -datos $OUT/srv/datos -pgbin $PGBIN -postgrest $OUT/srv/postgrest -app $OUT/site"
-cleanup() { pkill -INT -f "montemart-servidor -datos $OUT" 2>/dev/null || true; sleep 2; pkill -f "$OUT/srv/postgrest" 2>/dev/null || true; su postgres -c "$PGBIN/pg_ctl -D $OUT/srv/datos/basedatos -m fast stop" >/dev/null 2>&1 || true; kill $NUBE_PID $PGRST_NUBE 2>/dev/null || true; }
+export SRV_CMD="cd $OUT/srv && exec env MONTEMART_SYNC_SEGUNDOS=2 ./montemart-servidor -datos $OUT/srv/datos -pgbin $PGBIN -postgrest $OUT/srv/postgrest -app $OUT/site"
+cleanup() { pkill -INT -f "montemart-servidor -datos $OUT" 2>/dev/null || true; sleep 2; pkill -f "$OUT/srv/postgrest" 2>/dev/null || true; su postgres -c "$PGBIN/pg_ctl -D $OUT/srv/datos/basedatos -m fast stop" >/dev/null 2>&1 || true; kill $NUBE_PID $PGRST_NUBE 2>/dev/null || true; pkill -f "node e2e/nube_proxy.cjs" 2>/dev/null || true; }
 trap cleanup EXIT
 node e2e/servidor_local.mjs

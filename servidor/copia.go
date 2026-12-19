@@ -28,6 +28,8 @@ type copiador struct {
 	msg     string
 	running bool
 	http    *http.Client
+	// trabajo: la copia y la sincronización nunca corren a la vez.
+	trabajo sync.Mutex
 }
 
 func newCopiador(pool *pgxpool.Pool, cfg *configStore) *copiador {
@@ -83,6 +85,8 @@ func (c *copiador) vincularYCopiar(code string) error {
 	c.running = true
 	c.mu.Unlock()
 	defer func() { c.mu.Lock(); c.running = false; c.mu.Unlock() }()
+	c.trabajo.Lock()
+	defer c.trabajo.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
@@ -129,6 +133,18 @@ type exportPage struct {
 
 func (c *copiador) copiar(ctx context.Context) error {
 	token := c.cfg.get().TokenNodo
+	// Punto de partida de la sincronización: lo que cambie en la nube desde
+	// aquí llegará después por sync_pull (lo anterior viene en la copia).
+	var start struct {
+		Cursor int64 `json:"cursor"`
+		IDBase int64 `json:"id_base"`
+	}
+	if err := c.cloudRPC(ctx, "sync_start", map[string]any{"p_token": token}, &start); err != nil {
+		return err
+	}
+	if start.IDBase < inicioIDsLocales {
+		start.IDBase = inicioIDsLocales
+	}
 	var list exportPage
 	if err := c.cloudRPC(ctx, "sync_export", map[string]any{"p_token": token}, &list); err != nil {
 		return err
@@ -200,15 +216,22 @@ func (c *copiador) copiar(ctx context.Context) error {
 			return fmt.Errorf("guardar usuarios: %w", err)
 		}
 	}
-	// Numeración local separada de la de la nube.
-	if _, err := tx.Exec(ctx, `select local_srv.separar_secuencias($1)`, inicioIDsLocales); err != nil {
+	// Numeración local separada de la de la nube (y de otros servidores).
+	if _, err := tx.Exec(ctx, `select local_srv.separar_secuencias($1)`, start.IDBase); err != nil {
 		return fmt.Errorf("secuencias: %w", err)
+	}
+	// Sincronización desde cero a partir de esta copia.
+	if _, err := tx.Exec(ctx, `truncate app.sync_changes, local_srv.sync_conflictos, local_srv.sync_errores restart identity`); err != nil {
+		return fmt.Errorf("sincronización: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `update local_srv.sync_estado set pull_cursor = $1, push_cursor = 0, ultimo_ok = now(), ultimo_error = null`, start.Cursor); err != nil {
+		return fmt.Errorf("sincronización: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	now := time.Now().Format(time.RFC3339)
-	if err := c.cfg.update(func(k *Config) { k.CopiaInicial = now }); err != nil {
+	if err := c.cfg.update(func(k *Config) { k.CopiaInicial = now; k.IDBase = start.IDBase }); err != nil {
 		return err
 	}
 	c.set(fmt.Sprintf("Copia completa: %d filas de %s", total, c.cfg.get().EmpresaNombre))

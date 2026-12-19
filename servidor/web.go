@@ -24,6 +24,7 @@ type servidor struct {
 	fn     *funciones
 	rest   *httputil.ReverseProxy
 	copia  *copiador
+	sync   *sincronizador
 	inicio time.Time
 }
 
@@ -204,9 +205,8 @@ func (s *servidor) estado(ctx context.Context) map[string]any {
 		"copia_inicial": c.CopiaInicial, "direcciones": lanAddresses(c.Puerto), "copiando": s.copia.estado(),
 		"version": version, "en_marcha_desde": s.inicio.Format(time.RFC3339),
 	}
-	var pendientes int64
-	if err := s.auth.pool.QueryRow(ctx, "select local_srv.operaciones_locales()").Scan(&pendientes); err == nil {
-		st["operaciones_locales"] = pendientes
+	if c.CopiaInicial != "" {
+		st["sync"] = s.sync.estadoSync(ctx)
 	}
 	return st
 }
@@ -233,6 +233,7 @@ func (s *servidor) panel(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]any{"ok": false, "message": err.Error()})
 			return
 		}
+		s.sync.ahora()
 		writeJSON(w, 200, map[string]any{"ok": true})
 		return
 	case "/servidor/", "/servidor":

@@ -33,3 +33,67 @@ begin
   perform set_config('request.jwt.claim.sub', '', true);
 end $$;
 revoke all on all functions in schema local_srv from public, anon, authenticated;
+
+-- ------------------------------------------------ sincronización (etapa 2)
+-- Esta base es la de la TIENDA: todo cambio se anota para enviarlo y la
+-- guardia de operaciones no aplica (ver migración servidor_local_sync).
+do $$ begin
+  execute format('alter database %I set app.sync_role = %L', current_database(), 'tienda');
+end $$;
+
+create table if not exists local_srv.sync_estado (
+  id             int primary key default 1 check (id = 1),
+  pull_cursor    bigint not null default 0,      -- último cambio de la nube recibido
+  push_cursor    bigint not null default 0,      -- último cambio de la tienda enviado
+  ultimo_ok      timestamptz,
+  ultimo_intento timestamptz,
+  ultimo_error   text
+);
+insert into local_srv.sync_estado(id) values (1) on conflict do nothing;
+create table if not exists local_srv.sync_conflictos (
+  id bigserial primary key, tabla text not null, pk jsonb not null, fila_nube jsonb,
+  detectado timestamptz not null default now());
+create table if not exists local_srv.sync_errores (
+  id bigserial primary key, direccion text not null, cambio_id bigint, tabla text, pk jsonb, error text,
+  ocurrido timestamptz not null default now());
+
+-- Operaciones hechas en la tienda que aún no llegan a la nube.
+create or replace function local_srv.operaciones_locales() returns bigint
+language sql stable as $$
+  select count(*) from app.sync_changes where id > (select push_cursor from local_srv.sync_estado)
+$$;
+
+-- Aplica cambios recibidos de la nube. Si la misma fila cambió en la tienda
+-- y aún no se envió, gana la tienda (se anota el conflicto).
+create or replace function local_srv.sync_aplicar_nube(p_changes jsonb) returns jsonb
+language plpgsql as $$
+declare
+  c jsonb;
+  v_push bigint := (select push_cursor from local_srv.sync_estado);
+  n_ok int := 0; n_conf int := 0; n_err int := 0;
+begin
+  perform set_config('app.sync_apply', 'on', true);
+  for c in select * from jsonb_array_elements(p_changes) loop
+    if exists (select 1 from app.sync_changes s where s.id > v_push and s.tabla = c ->> 'tabla' and s.pk = c -> 'pk') then
+      insert into local_srv.sync_conflictos(tabla, pk, fila_nube) values (c ->> 'tabla', c -> 'pk', c -> 'fila');
+      n_conf := n_conf + 1;
+      continue;
+    end if;
+    begin
+      perform app.sync_apply_change(c ->> 'tabla', c ->> 'op', c -> 'pk', c -> 'fila');
+      n_ok := n_ok + 1;
+    exception when others then
+      insert into local_srv.sync_errores(direccion, cambio_id, tabla, pk, error)
+      values ('nube a tienda', (c ->> 'id')::bigint, c ->> 'tabla', c -> 'pk', sqlerrm);
+      n_err := n_err + 1;
+    end;
+  end loop;
+  perform set_config('app.sync_apply', '', true);
+  return jsonb_build_object('aplicados', n_ok, 'conflictos', n_conf, 'errores', n_err);
+end $$;
+
+-- Las tablas o disparadores que traiga una versión nueva también se sincronizan.
+select app.sync_install_capture();
+select app.sync_wrap_triggers();
+revoke all on all functions in schema local_srv from public, anon, authenticated;
+revoke all on all tables in schema local_srv from public, anon, authenticated;

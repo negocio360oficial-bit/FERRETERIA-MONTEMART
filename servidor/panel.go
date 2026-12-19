@@ -42,7 +42,17 @@ async function cargar() {
   if (listo) {
     h += '<p>Abrir el sistema en esta computadora: <a class="btn" href="/">Entrar al sistema</a></p>';
     if (r.direcciones && r.direcciones.length) h += '<p>Desde otras computadoras de la tienda (mismo router), abra:</p><ul>' + r.direcciones.map(d => '<li><code>' + esc(d) + '</code></li>').join('') + '</ul>';
-    if (r.operaciones_locales != null) h += '<p>Operaciones hechas en la tienda: <b>' + r.operaciones_locales + '</b></p>';
+    if (r.sync) {
+      const sy = r.sync;
+      h += '<h2 style="font-size:16px;margin:16px 0 4px">Sincronización con la nube</h2>';
+      if (sy.error) h += '<p class="warn">' + esc(sy.error) + '. La tienda sigue trabajando normalmente.</p>';
+      else if (sy.pendientes > 0) h += '<p class="warn">Enviando cambios a la nube…</p>';
+      else h += '<p class="ok">✔ Al día con la nube</p>';
+      if (sy.ultimo_ok) h += '<p>Última sincronización: ' + new Date(sy.ultimo_ok).toLocaleString('es-NI') + '</p>';
+      h += '<p>Cambios de la tienda por enviar: <b>' + sy.pendientes + '</b></p>';
+      if (sy.conflictos > 0) h += '<p>Cambios de la nube descartados porque la tienda modificó lo mismo: <b>' + sy.conflictos + '</b></p>';
+      if (sy.errores > 0) h += '<p class="err">Cambios que no se pudieron aplicar: <b>' + sy.errores + '</b> (ver registros del servidor)</p>';
+    }
   }
   h += '<p style="color:#667;font-size:13px">Versión ' + esc(r.version) + '</p>';
   $('estado').innerHTML = h;
@@ -61,5 +71,6 @@ $('btn').onclick = async () => {
   cargar();
 };
 cargar();
+setInterval(() => { if (!copiando) cargar(); }, 10000);
 </script>
 </main></body></html>`

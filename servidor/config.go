@@ -31,6 +31,8 @@ type Config struct {
 	EmpresaID     string `json:"empresa_id,omitempty"`
 	EmpresaNombre string `json:"empresa_nombre,omitempty"`
 	CopiaInicial  string `json:"copia_inicial,omitempty"`
+	// Rango propio de identificadores numéricos (lo asigna la nube al vincular).
+	IDBase int64 `json:"id_base,omitempty"`
 }
 
 // Proyecto de la nube (mismos valores públicos que el sitio).

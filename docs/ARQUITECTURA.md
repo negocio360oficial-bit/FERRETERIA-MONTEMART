@@ -321,8 +321,9 @@ Decisión del cliente (dic. 2026): si se cae el internet, cada caja sigue vendie
 
 ## 11. Servidor de la tienda (híbrido: funciona completo sin internet)
 
-**Etapa 1 implementada** (`servidor/`, migración `20261221000001_servidor_local_vinculo.sql`, pruebas
-`supabase/tests/16_servidor_local_vinculo.sql` y `e2e/servidor_local.sh`).
+**Etapas 1 y 2 implementadas** (`servidor/`, migraciones `20261221000001_servidor_local_vinculo.sql` y
+`20261222000001_servidor_local_sync.sql`, pruebas `supabase/tests/16_…`, `17_servidor_local_sync.sql` y
+`e2e/servidor_local.sh`).
 
 Una computadora de la ferretería que queda encendida lleva el **sistema completo**:
 
@@ -345,12 +346,44 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
   (solo desde esa computadora) lo canjea por un token (`sync_link_claim`; en la nube solo se guarda su SHA-256) y
   descarga **solo los datos de su empresa** (`sync_export`), incluidas las cuentas de sus miembros. Revocar
   (`sync_node_revoke`) invalida el token. Todo queda en la bitácora.
-- La copia se escribe en una sola transacción. Los identificadores numéricos creados en la tienda empiezan en
-  1 000 000 000 000 para no chocar con los de la nube. Si la tienda ya tiene operaciones propias, **no se puede
-  volver a copiar encima** (protege los datos).
+- La copia se escribe en una sola transacción. Cada servidor recibe al vincularse su propio rango de identificadores
+  numéricos (`id_base` = n × 10¹², el primero empieza en 1 000 000 000 000) para no chocar con la nube ni con otros
+  servidores. Si la tienda tiene cambios que aún no llegan a la nube, **no se puede volver a copiar encima**.
 - Windows: `servidor/windows/build-windows.sh <versión>` arma `descargas/MonteMartServidor-Setup.exe` (PostgreSQL
   recortado, PostgREST, Visual C++ de Microsoft, la aplicación). Se instala como servicio `MonteMartServidor`
   (cuenta NETWORK SERVICE, arranque automático, reinicio si falla). Datos en `C:\ProgramData\MonteMart Servidor`
   (solo sistema/administradores/servicio). Regla de firewall para el puerto 8080. Desinstalar **no** borra los datos.
-- **Pendiente (etapa 2): sincronización con la nube en ambos sentidos.** Hasta entonces lo que se hace en la tienda
-  queda en la tienda; no usar el servidor y la nube a la vez para operar.
+
+### 11.1 Sincronización con la nube (etapa 2)
+
+- **La tienda manda en las operaciones.** Mientras la empresa tiene un servidor ACTIVO, la nube rechaza escribir en
+  ventas, devoluciones, caja, inventario (existencias, kárdex, documentos, inventario físico, lotes), crédito y abonos,
+  cuentas por pagar, compras y órdenes, apartados, finanzas, cotizaciones, numeración, ventas sin conexión y ventas en
+  espera (disparador `trg_sync_guard`, mensaje «haga esta operación en la tienda»). La aplicación en la nube muestra un
+  aviso (`sync_store_status`). **Revocar el servidor** devuelve todo a la nube.
+- Catálogo, precios, clientes, proveedores, configuración, usuarios, roles y contraseñas se pueden cambiar en ambos lados.
+- **Captura:** cada tabla de `public` (menos `permissions`) tiene `trg_sync_capture` y `auth.users` tiene
+  `aa_trg_sync_capture_auth` (solo correo, hash, nombre y bloqueo; se ejecuta antes de crear el perfil). Los cambios van a
+  `app.sync_changes`. En la nube solo se anotan si la empresa tiene servidor activo; en la tienda siempre
+  (`alter database … set app.sync_role = 'tienda'`, en `servidor/sql/post/10_local.sql`).
+- **Aplicar sin repetir reglas:** al aplicar lo recibido (`app.sync_apply = 'on'`) se inserta/actualiza la fila tal como
+  quedó del otro lado (`app.sync_apply_change`, solo con las columnas que trae). Todo disparador de fila lleva
+  `WHEN (app.sync_normal())`, así no se duplican bitácora, historial de precios, semillas ni existencias. **Excepción:**
+  `trg_audit_no_update`/`trg_audit_no_truncate`: la bitácora no se modifica ni se borra tampoco por sincronización
+  (las filas de bitácora solo se insertan, `on conflict do nothing`).
+- **Una migración que cree tablas o disparadores** debe terminar con
+  `select app.sync_install_capture(); select app.sync_wrap_triggers();` (la prueba 17 falla si falta). El servidor de la
+  tienda también los ejecuta en cada arranque.
+- **Ciclo** (`servidor/sync.go`, cada 15 s): 1) **recibe** (`sync_pull`): cambios de la nube o de otros servidores de la
+  empresa, filtrados por empresa (cuentas y perfiles solo de sus miembros). Si la misma fila cambió en la tienda y aún no
+  se envió, **gana la tienda** y se anota en `local_srv.sync_conflictos`. 2) **envía** (`sync_push`, lotes de 300): cada
+  cambio se aplica por separado; la llave se toma de la fila, se verifica que la fila (antes y después) sea de la empresa
+  del servidor, que la tabla admita borrados (solo códigos de barra, kits, precios, permisos de rol, accesos a sucursal,
+  roles y ventas en espera) y que las cuentas no sean de otra empresa. Los rechazos vuelven y se guardan en
+  `local_srv.sync_errores`. Sin internet el ciclo falla sin consecuencias y reintenta.
+- **Orden consistente:** quien anota toma `pg_advisory_xact_lock_shared(7310001)`; quien lee toma el candado exclusivo
+  (`app.sync_read_lock`), así ningún cambio con número menor aparece después de leer.
+- Estado: `/servidor/api/estado` → `sync` (último éxito, error, pendientes, conflictos, errores); el panel `/servidor/` y el
+  pie de la aplicación en la tienda («Nube: al día» / «Nube: sin conexión · N por enviar»).
+- Limpieza: la nube borra lo que todos los servidores activos ya recibieron (después de 2 días); la tienda, lo enviado
+  hace más de 7 días.

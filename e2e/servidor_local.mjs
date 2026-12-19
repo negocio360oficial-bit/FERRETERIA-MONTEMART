@@ -187,7 +187,7 @@ try {
     const r = await fetch(`${BASE}/servidor/api/vincular`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ codigo: 'AAAAA-AAAAA' }) }).then((x) => x.json())
     ok(r.ok === false && /operaciones propias/.test(r.message), 'Con operaciones de la tienda no se puede volver a copiar encima')
     const st = await fetch(`${BASE}/servidor/api/estado`).then((x) => x.json())
-    ok(st.operaciones_locales > 0, `El panel muestra las operaciones hechas en la tienda (${st.operaciones_locales})`)
+    ok(st.sync?.pendientes > 0 && /conexión/i.test(st.sync?.error ?? ''), `El panel muestra los cambios por enviar y que no hay internet (${st.sync?.pendientes})`)
   }
 
   // ------------------------------------------------ reinicio de la computadora
@@ -200,6 +200,78 @@ try {
     ok(Number(localSql("select count(*) from public.sales")) === Number(nubeSql('select count(*) from public.sales')) + 1, 'La venta hecha sin internet sigue guardada')
     await ctx.close()
   }
+  // ------------------------------------------------ cambios en la nube mientras la tienda no tiene internet
+  nubeSql("update public.products set name = 'Martillo de uña reforzado' where code = 'MART'")
+  nubeSql(`update auth.users set encrypted_password = crypt('Desde-la-nube-2026', gen_salt('bf', 10)) where email = 'cajero@e2e.local'`)
+  let guard = ''
+  try {
+    nubeSql("insert into public.cash_movements(company_id) select id from public.companies limit 1")
+  } catch (e) { guard = String(e.stderr ?? e.message) }
+  ok(/servidor de la tienda/.test(guard), 'Con la tienda activa, la nube no acepta operaciones de caja')
+
+  // ------------------------------------------------ vuelve el internet
+  const ventaTienda = localSql("select number || '|' || total from public.sales order by created_at desc limit 1")
+  const proxy = spawn('node', ['e2e/nube_proxy.cjs'], { stdio: 'ignore' })
+  try {
+    const t0 = Date.now()
+    let st = null
+    while (Date.now() - t0 < 60000) {
+      st = await fetch(`${BASE}/servidor/api/estado`).then((x) => x.json()).catch(() => null)
+      if (st?.sync && !st.sync.error && st.sync.pendientes === 0 && localSql("select name from public.products where code = 'MART'") === 'Martillo de uña reforzado') break
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+    ok(st?.sync && !st.sync.error && st.sync.pendientes === 0, `Al volver el internet la tienda se pone al día sola (${Math.round((Date.now() - t0) / 1000)} s)`)
+    ok(nubeSql(`select number || '|' || total from public.sales where number || '|' || total = '${ventaTienda}'`) === ventaTienda, `La venta hecha sin internet llegó a la nube (${ventaTienda})`)
+    ok(nubeSql('select count(*) from public.sales') === localSql('select count(*) from public.sales'), 'La nube y la tienda tienen las mismas ventas')
+    ok(nubeSql("select quantity from public.inventory_stock where product_id = (select id from public.products where code = 'MART')")
+      === localSql("select quantity from public.inventory_stock where product_id = (select id from public.products where code = 'MART')"), 'El inventario de la nube quedó igual al de la tienda')
+    ok(nubeSql("select count(*) from public.cash_sessions where status = 'abierto' and user_id = 'e2e00000-0000-0000-0000-000000000002'") === '1', 'El turno abierto en la tienda se ve en la nube')
+    ok(nubeSql('select count(*) from public.audit_logs where id >= 1000000000000') === localSql('select count(*) from public.audit_logs where id >= 1000000000000 and company_id is not null'),
+      'La bitácora de la tienda llegó completa a la nube')
+    ok(nubeSql("select encrypted_password from auth.users where email = 'nuevo@usuarios.montemart.invalid'") === localSql("select encrypted_password from auth.users where email = 'nuevo@usuarios.montemart.invalid'")
+      && nubeSql("select count(*) from public.company_members m join auth.users u on u.id = m.user_id where u.email = 'nuevo@usuarios.montemart.invalid'") === '1',
+      'El usuario creado sin internet ya existe en la nube con su contraseña')
+    ok(localSql("select name from public.products where code = 'MART'") === 'Martillo de uña reforzado', 'El cambio de catálogo hecho en la nube llegó a la tienda')
+    const huella = `select concat_ws('|',
+        (select count(*) || ':' || coalesce(sum(total), 0) from public.sales),
+        (select count(*) || ':' || coalesce(sum(quantity), 0) from public.sale_items),
+        (select count(*) || ':' || coalesce(sum(amount), 0) from public.sale_payments),
+        (select count(*) || ':' || coalesce(sum(quantity), 0) from public.inventory_movements),
+        (select count(*) || ':' || coalesce(sum(quantity), 0) from public.inventory_stock),
+        (select count(*) from public.cash_sessions), (select count(*) from public.cash_movements),
+        (select count(*) from public.document_sequences), (select coalesce(sum(next_number), 0) from public.document_sequences))`
+    const hn = nubeSql(huella), ht = localSql(huella)
+    ok(hn === ht, `Sin descuadres: ventas, pagos, inventario, caja y numeración iguales en la nube y la tienda (${ht})`)
+    ok(localSql('select count(*) from local_srv.sync_errores') === '0', `Ningún cambio falló al sincronizar${localSql("select coalesce(string_agg(tabla || ': ' || error, ' / '), '') from local_srv.sync_errores") ? ': ' + localSql("select string_agg(tabla || ': ' || error, ' / ') from local_srv.sync_errores") : ''}`)
+
+    const { ctx, page } = await newPage(browser)
+    await login(page, 'cajero@e2e.local', 'Desde-la-nube-2026')
+    await waitOk(page.waitForURL((u) => !u.hash.startsWith('#/login'), { timeout: 15000 }), 'La contraseña cambiada en la nube sirve en la tienda')
+    await waitOk(page.getByTestId('nube-sync').getByText('Nube: al día').waitFor({ timeout: 30000 }), 'El pie de la tienda indica que está al día con la nube')
+    await ctx.close()
+
+    // Con internet: una operación en la tienda llega a la nube en segundos.
+    localSql("select 1") // conexión lista
+    const antes = Number(nubeSql("select count(*) from public.customers"))
+    const p3 = await newPage(browser)
+    await login(p3.page, 'dueno@e2e.local')
+    await p3.page.waitForURL((u) => !u.hash.startsWith('#/login'), { timeout: 15000 })
+    const tok = await p3.page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => x.endsWith('-auth-token')))).access_token)
+    const co = localSql('select id from public.companies limit 1')
+    const r = await p3.page.evaluate(async ([t, c]) => (await fetch('/rest/v1/customers', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}`, Prefer: 'return=minimal' },
+      body: JSON.stringify({ company_id: c, name: 'Cliente creado en la tienda' }) })).status, [tok, co])
+    let llego = false
+    for (let i = 0; i < 30 && !llego; i++) {
+      llego = Number(nubeSql("select count(*) from public.customers")) === antes + 1
+      if (!llego) await new Promise((res) => setTimeout(res, 1000))
+    }
+    ok(r < 300 && llego, `Con internet, un cliente creado en la tienda aparece en la nube (HTTP ${r})`)
+    await p3.ctx.close()
+  } finally {
+    proxy.kill()
+  }
+
   ok(blocked.length === 0, `El navegador solo habló con el servidor de la tienda${blocked.length ? ': ' + blocked.slice(0, 3).join(', ') : ''}`)
 } catch (e) {
   failed++

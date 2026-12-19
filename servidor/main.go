@@ -110,6 +110,8 @@ func arrancar(r Rutas) (func(), error) {
 		copia:  newCopiador(pool, cfg),
 		inicio: time.Now(),
 	}
+	s.sync = newSincronizador(s.copia)
+	go s.sync.run(ctx)
 	srv := &http.Server{Handler: s.routes(), ReadHeaderTimeout: 15 * time.Second}
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", c.Puerto))
 	if err != nil {

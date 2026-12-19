@@ -13,6 +13,7 @@ import { unsentBeforeLeaving } from '@/modules/offline/sync'
 import { DownloadWindowsLink, isDesktopApp } from '@/lib/desktop'
 import { servidorLocal } from '@/lib/servidor'
 import { deactivateSnapshot } from '@/modules/offline/storage'
+import { NubeSyncEstado, TiendaActivaAviso } from '@/modules/empresa/SyncEstado'
 
 /** Título de la sección según la ruta (se toma de los botones del panel). */
 function sectionTitle(pathname: string) {
@@ -199,6 +200,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {open && <MenuDrawer onClose={() => setOpen(false)} />}
 
+      <TiendaActivaAviso companyId={company?.company_id} />
+
       <main key={location.pathname} className={cx('flex-1 overflow-y-auto', isHome ? 'p-2 sm:p-3' : 'p-3 sm:p-5')}>{children}</main>
 
       <footer className="no-print flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-slate-300 bg-slate-100 px-3 py-1 text-[11px] text-slate-600">
@@ -213,6 +216,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {online ? <Wifi className="size-3" /> : <WifiOff className="size-3" />}{' '}
           {servidorLocal ? (online ? 'Servidor de la tienda' : 'Sin conexión con el servidor') : online ? 'En línea' : 'Sin conexión'}
         </span>
+        <NubeSyncEstado />
         <span>|</span>
         <Clock />
         <BrandLogo className="hidden h-5 w-auto sm:block" />
