@@ -78,6 +78,17 @@ try {
     ok(nubeSql("select count(*) from public.audit_logs where action = 'servidor_local_vinculado'") === '1', 'La nube registra la vinculación')
     await ctx.close()
   }
+  // Fotos: la que ya estaba en la nube baja a la tienda.
+  const fotoNube = nubeSql("select image_url from public.products where code = 'MART'")
+  {
+    let llego = false
+    for (let i = 0; i < 30 && !llego; i++) {
+      llego = existsSync(`${OUT}/srv/datos/imagenes/${fotoNube}`)
+      if (!llego) await new Promise((r) => setTimeout(r, 500))
+    }
+    const servida = await fetch(`${BASE}/storage/v1/object/public/product-images/${fotoNube}`).then(async (r) => (r.ok ? Buffer.from(await r.arrayBuffer()) : null))
+    ok(llego && servida?.equals(readFileSync(`${OUT}/nube_storage/${fotoNube}`)), 'La foto de producto que estaba en la nube se copió a la tienda y se ve igual')
+  }
 
   // ------------------------------------------------ se apaga la nube
   process.kill(Number(process.env.NUBE_PID))
@@ -160,6 +171,19 @@ try {
       return r.json()
     }, [token, company, role])
     ok(res.ok === true, 'Sin internet: la dueña crea un usuario')
+
+    // Foto nueva cargada en la tienda sin internet (como lo hace la aplicación).
+    const clavo = localSql("select id from public.products where code = 'CLAVO'")
+    const fotoTienda = `${company}/${clavo}-tienda.webp`
+    const subida = await page.evaluate(async ([t, ruta, prod]) => {
+      const b = Uint8Array.from(atob('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA='), (c) => c.charCodeAt(0))
+      const cuerpo = new Blob([b, 'tienda'], { type: 'image/webp' })
+      const h = { Authorization: `Bearer ${t}`, apikey: window.__MONTEMART_SERVIDOR__.anonKey }
+      const up = await fetch(`/storage/v1/object/product-images/${ruta}`, { method: 'POST', headers: { ...h, 'Content-Type': 'image/webp' }, body: cuerpo })
+      const rpc = await fetch('/rest/v1/rpc/set_product_image', { method: 'POST', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_product: prod, p_path: ruta }) })
+      return [up.status, (await rpc.json()).ok]
+    }, [token, fotoTienda, clavo])
+    ok(subida[0] === 200 && subida[1] === true && existsSync(`${OUT}/srv/datos/imagenes/${fotoTienda}`), `Sin internet: se carga la foto de un producto en la tienda (${subida})`)
     await ctx.close()
     const p2 = await newPage(browser)
     await login(p2.page, 'nuevo', 'Nuevo-2026-ok')
@@ -242,6 +266,30 @@ try {
         (select count(*) from public.document_sequences), (select coalesce(sum(next_number), 0) from public.document_sequences))`
     const hn = nubeSql(huella), ht = localSql(huella)
     ok(hn === ht, `Sin descuadres: ventas, pagos, inventario, caja y numeración iguales en la nube y la tienda (${ht})`)
+    // Fotos: la cargada en la tienda sube a la nube (función sync-imagen) y la vieja sin uso se borra.
+    {
+      const fotoTienda = localSql("select image_url from public.products where code = 'CLAVO'")
+      const vieja = fotoTienda.replace('-tienda.webp', '-vieja.webp')
+      let subio = false
+      for (let i = 0; i < 40 && !subio; i++) {
+        subio = existsSync(`${OUT}/nube_storage/${fotoTienda}`) && !existsSync(`${OUT}/nube_storage/${vieja}`)
+        if (!subio) await new Promise((res) => setTimeout(res, 500))
+      }
+      ok(subio && readFileSync(`${OUT}/nube_storage/${fotoTienda}`).equals(readFileSync(`${OUT}/srv/datos/imagenes/${fotoTienda}`))
+        && nubeSql(`select count(*) from storage.objects where name = '${fotoTienda}'`) === '1'
+        && nubeSql("select image_url from public.products where code = 'CLAVO'") === fotoTienda,
+        'La foto cargada en la tienda sin internet llegó a la nube')
+      ok(nubeSql(`select count(*) from storage.objects where name = '${vieja}'`) === '0', 'La foto vieja del producto que ya nadie usaba se borró de la nube')
+      const falsa = await fetch('http://127.0.0.1:3557/functions/v1/sync-imagen', { method: 'POST',
+        headers: { 'x-montemart-nodo': 'x'.repeat(64), 'x-montemart-ruta': fotoTienda, 'Content-Type': 'image/webp' }, body: 'RIFF0000WEBP' })
+      ok(falsa.status === 401 && readFileSync(`${OUT}/nube_storage/${fotoTienda}`).equals(readFileSync(`${OUT}/srv/datos/imagenes/${fotoTienda}`)),
+        'La nube no acepta fotos de quien no tiene el token del servidor')
+      const otra = await fetch('http://127.0.0.1:3557/storage/v1/object/product-images/' + fotoTienda, { method: 'POST',
+        headers: { Authorization: `Bearer ${process.env.E2E_SERVICE_KEY.replace(/.$/, 'x')}` }, body: 'x' })
+      ok(otra.status === 403, 'El depósito simulado exige la clave de servicio (como en Supabase)')
+      const st3 = await fetch(`${BASE}/servidor/api/estado`).then((x) => x.json())
+      ok(st3.sync?.fotos_pendientes === 0 && st3.sync?.fotos_error === 0, `No quedan fotos por igualar (${st3.sync?.fotos_pendientes}/${st3.sync?.fotos_error})`)
+    }
     ok(localSql('select count(*) from local_srv.sync_errores') === '0', `Ningún cambio falló al sincronizar${localSql("select coalesce(string_agg(tabla || ': ' || error, ' / '), '') from local_srv.sync_errores") ? ': ' + localSql("select string_agg(tabla || ': ' || error, ' / ') from local_srv.sync_errores") : ''}`)
 
     const { ctx, page } = await newPage(browser)

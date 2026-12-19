@@ -23,8 +23,11 @@ import (
 // en app.sync_changes y se envían cuando vuelve la conexión.
 type sincronizador struct {
 	cop       *copiador
+	datos     string // carpeta de datos (fotos en <datos>/imagenes)
 	intervalo time.Duration
 	despertar chan struct{}
+
+	ultimaLimpiezaImg time.Time
 }
 
 const (
@@ -32,12 +35,12 @@ const (
 	loteEnviar  = 300
 )
 
-func newSincronizador(cop *copiador) *sincronizador {
+func newSincronizador(cop *copiador, datos string) *sincronizador {
 	seg := 15
 	if v, err := strconv.Atoi(os.Getenv("MONTEMART_SYNC_SEGUNDOS")); err == nil && v > 0 {
 		seg = v
 	}
-	return &sincronizador{cop: cop, intervalo: time.Duration(seg) * time.Second, despertar: make(chan struct{}, 1)}
+	return &sincronizador{cop: cop, datos: datos, intervalo: time.Duration(seg) * time.Second, despertar: make(chan struct{}, 1)}
 }
 
 // ahora pide un ciclo inmediato (por ejemplo, al terminar la copia inicial).
@@ -100,6 +103,9 @@ func (s *sincronizador) ciclo(ctx context.Context) error {
 	}
 	if err := s.enviar(ctx); err != nil {
 		return err
+	}
+	if err := s.imagenes(ctx); err != nil {
+		return fmt.Errorf("fotos: %w", err)
 	}
 	// Lo enviado hace más de 7 días ya no hace falta.
 	_, _ = s.cop.pool.Exec(ctx, `delete from app.sync_changes
@@ -271,10 +277,13 @@ func (s *sincronizador) estadoSync(ctx context.Context) map[string]any {
 	st := map[string]any{}
 	var ok, intento *time.Time
 	var errMsg *string
-	var pendientes, conflictos, errores int64
+	var pendientes, conflictos, errores, fotosPend, fotosErr int64
 	err := s.cop.pool.QueryRow(ctx, `select e.ultimo_ok, e.ultimo_intento, e.ultimo_error, local_srv.operaciones_locales(),
-	        (select count(*) from local_srv.sync_conflictos), (select count(*) from local_srv.sync_errores)
-	   from local_srv.sync_estado e`).Scan(&ok, &intento, &errMsg, &pendientes, &conflictos, &errores)
+	        (select count(*) from local_srv.sync_conflictos), (select count(*) from local_srv.sync_errores),
+	        (select count(distinct p.image_url) from public.products p left join local_srv.imagenes_nube i on i.path = p.image_url
+	          where p.image_url ~ '^[0-9a-f-]{36}/' and (i.path is null or i.estado = 'error')),
+	        (select count(*) from local_srv.imagenes_nube where estado = 'error')
+	   from local_srv.sync_estado e`).Scan(&ok, &intento, &errMsg, &pendientes, &conflictos, &errores, &fotosPend, &fotosErr)
 	if err != nil {
 		return st
 	}
@@ -288,5 +297,6 @@ func (s *sincronizador) estadoSync(ctx context.Context) map[string]any {
 		st["error"] = *errMsg
 	}
 	st["pendientes"], st["conflictos"], st["errores"] = pendientes, conflictos, errores
+	st["fotos_pendientes"], st["fotos_error"] = fotosPend, fotosErr
 	return st
 }

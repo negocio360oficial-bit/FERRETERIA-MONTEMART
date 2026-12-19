@@ -52,6 +52,7 @@ async function cargar() {
       h += '<p>Cambios de la tienda por enviar: <b>' + sy.pendientes + '</b></p>';
       if (sy.conflictos > 0) h += '<p>Cambios de la nube descartados porque la tienda modificó lo mismo: <b>' + sy.conflictos + '</b></p>';
       if (sy.errores > 0) h += '<p class="err">Cambios que no se pudieron aplicar: <b>' + sy.errores + '</b> (ver registros del servidor)</p>';
+      if (sy.fotos_pendientes > 0) h += '<p>Fotos de productos por igualar con la nube: <b>' + sy.fotos_pendientes + '</b>' + (sy.fotos_error > 0 ? ' (' + sy.fotos_error + ' con error, se reintentan solas)' : '') + '</p>';
     }
     if (r.respaldos) {
       const b = r.respaldos;

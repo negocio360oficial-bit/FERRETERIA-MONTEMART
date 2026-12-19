@@ -221,7 +221,7 @@ func (c *copiador) copiar(ctx context.Context) error {
 		return fmt.Errorf("secuencias: %w", err)
 	}
 	// Sincronización desde cero a partir de esta copia.
-	if _, err := tx.Exec(ctx, `truncate app.sync_changes, local_srv.sync_conflictos, local_srv.sync_errores restart identity`); err != nil {
+	if _, err := tx.Exec(ctx, `truncate app.sync_changes, local_srv.sync_conflictos, local_srv.sync_errores, local_srv.imagenes_nube restart identity`); err != nil {
 		return fmt.Errorf("sincronización: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `update local_srv.sync_estado set pull_cursor = $1, push_cursor = 0, ultimo_ok = now(), ultimo_error = null`, start.Cursor); err != nil {

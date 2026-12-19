@@ -115,7 +115,7 @@ func arrancar(r Rutas) (func(), error) {
 		copia:  newCopiador(pool, cfg),
 		inicio: time.Now(),
 	}
-	s.sync = newSincronizador(s.copia)
+	s.sync = newSincronizador(s.copia, r.Datos)
 	go s.sync.run(ctx)
 	s.respaldos = newRespaldador(r, cfg)
 	go s.respaldos.run(ctx)

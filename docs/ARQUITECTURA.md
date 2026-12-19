@@ -322,9 +322,9 @@ Decisión del cliente (dic. 2026): si se cae el internet, cada caja sigue vendie
 ## 11. Servidor de la tienda (híbrido: funciona completo sin internet)
 
 **Etapas 1, 2 y 3 implementadas** (`servidor/`, migraciones `20261221000001_servidor_local_vinculo.sql`,
-`20261222000001_servidor_local_sync.sql` y `20261223000001_servidor_local_recuperacion.sql`, pruebas
-`supabase/tests/16_…`, `17_servidor_local_sync.sql`, `18_servidor_local_recuperacion.sql`, `servidor/*_test.go` y
-`e2e/servidor_local.sh`).
+`20261222000001_servidor_local_sync.sql`, `20261223000001_servidor_local_recuperacion.sql` y
+`20261224000001_servidor_local_imagenes.sql`, Edge Function `sync-imagen`, pruebas `supabase/tests/16_…` a `19_…`,
+`servidor/*_test.go` y `e2e/servidor_local.sh`).
 
 Una computadora de la ferretería que queda encendida lleva el **sistema completo**:
 
@@ -411,3 +411,19 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
   versión anterior (`<datos>\actualizaciones\anterior.exe`) y no reintenta esa versión sola. La carpeta
   `actualizaciones` solo la escriben el sistema y los administradores (el servicio solo lee). Estado en el panel y en
   `registros\actualizar.log`.
+
+### 11.3 Fotos de productos
+
+- La fila del producto (`products.image_url` = `<empresa>/<producto>-<marca>.<ext>`) viaja con la sincronización; el
+  **archivo** lo iguala `servidor/imagenes.go` en cada ciclo, después de enviar los cambios. Cada ruta es única y
+  nunca se modifica (cambiar la foto crea otra), así que basta con copiar las que faltan.
+- **Nube → tienda:** el depósito `product-images` es público; la tienda descarga las fotos que usa y no tiene
+  (también tras la copia inicial). Comprueba que el contenido sea una imagen (webp/jpg/png) de hasta 512 KB.
+- **Tienda → nube:** Edge Function `sync-imagen` (sin `verify_jwt`: se identifica con el token del servidor en
+  `x-montemart-nodo`). `public.sync_image_check` (solo `service_role`) exige servidor activo, ruta de su empresa y
+  que un producto de esa empresa la use; la función revisa que sea imagen y ≤ 512 KB, la guarda con la clave
+  service_role (que solo existe en la función) y borra las fotos viejas del mismo producto que nadie usa hace más de
+  1 hora.
+- `local_srv.imagenes_nube` anota lo igualado; los errores se reintentan solos (cada vez más espaciado). El panel
+  muestra las fotos por igualar. La tienda borra sus fotos que ningún producto usa desde hace más de un día.
+- La prueba `e2e/servidor_local.sh` corre la función real con Deno (`DENO_BIN`, p. ej. `npm i -g deno`).

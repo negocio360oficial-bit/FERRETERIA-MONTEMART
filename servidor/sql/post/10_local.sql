@@ -82,6 +82,15 @@ create table if not exists local_srv.sync_errores (
   id bigserial primary key, direccion text not null, cambio_id bigint, tabla text, pk jsonb, error text,
   ocurrido timestamptz not null default now());
 
+-- Fotos de productos ya igualadas con la nube (ver imagenes.go).
+create table if not exists local_srv.imagenes_nube (
+  path text primary key,
+  estado text not null check (estado in ('ok', 'error', 'omitida')),
+  error text,
+  intentos int not null default 0,
+  reintentar timestamptz not null default now(),
+  actualizado timestamptz not null default now());
+
 -- Operaciones hechas en la tienda que aún no llegan a la nube.
 create or replace function local_srv.operaciones_locales() returns bigint
 language sql stable as $$

@@ -3,3 +3,8 @@ project_id = "ferreteria-montemart"
 
 [functions.admin-users]
 verify_jwt = true
+
+# La autenticación es el token de vinculación del servidor (cabecera x-montemart-nodo),
+# verificado en la base por public.sync_image_check.
+[functions.sync-imagen]
+verify_jwt = false
