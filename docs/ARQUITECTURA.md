@@ -473,7 +473,13 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
   `/auth/v1/health`. Si no la encuentra pero hay internet abre el sistema en línea (`?escritorio=3`); si tampoco, un
   aviso con «Reintentar». En la principal el lanzador espera hasta 90 s a que arranque el servicio y abre
   `http://127.0.0.1:8080/` (`-estado` abre la página de estado).
-- **Instalador** (`servidor/windows/installer.nsi`, administrador): página «¿Qué computadora es esta?». Principal = todo
+- **La ventana abre al instante** (3.0.1): el lanzador sirve en `127.0.0.1:<puerto al azar>` una pantalla «Iniciando… /
+  Buscando la computadora principal…» y la ventana pasa sola al sistema cuando sabe qué abrir. Si falla lo explica con
+  «Reintentar» y, en la principal, muestra el final de `registros\servidor.log` en «Detalles para soporte».
+- **Instalador** (`servidor/windows/installer.nsi`, administrador): página «¿Qué computadora es esta?». Antes de
+  copiar archivos cierra todo lo que los usa (tarea de actualización, lanzador, servicio, PostgreSQL con `pg_ctl stop`,
+  y a la fuerza cualquier proceso que siga corriendo desde la carpeta del programa), para que Windows no rechace la
+  escritura («Error al abrir el archivo para escritura»). Un solo instalador a la vez. Principal = todo
   lo de §11 + regla de firewall UDP 8089 + accesos «estado» y «restaurar respaldo» en el menú Inicio. Caja = solo el
   lanzador + regla de firewall para recibir la respuesta. Una computadora que ya tiene los datos de la tienda sigue como
   principal. Silencioso: `/S [/ROL=principal|caja]` (la actualización automática de la principal lo usa sin `/ROL`).

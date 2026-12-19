@@ -58,6 +58,13 @@ Page custom PaginaRol PaginaRolSalir
 !insertmacro MUI_LANGUAGE "Spanish"
 
 Function .onInit
+  ; Un solo instalador a la vez (por ejemplo si se hizo doble clic dos veces).
+  System::Call 'kernel32::CreateMutex(p 0, i 0, t "FerreteriaMonteMartInstalador") p .r1 ?e'
+  Pop $R0
+  ${If} $R0 == 183
+    MessageBox MB_ICONEXCLAMATION "El instalador de ${APPNAME} ya se está ejecutando. Espere a que termine." /SD IDOK
+    Abort
+  ${EndIf}
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "${APPNAME} necesita Windows de 64 bits." /SD IDOK
     Abort
@@ -141,6 +148,44 @@ Function .onInstSuccess
   ${EndIf}
 FunctionEnd
 
+; Antes de reemplazar archivos hay que cerrar TODO lo que los usa; si no, Windows no deja
+; escribirlos («Error al abrir el archivo para escritura»). Se detiene el servicio, la tarea de
+; actualización, PostgreSQL (de forma ordenada), PostgREST y el programa que abre la ventana.
+Function DetenerTodo
+  DetailPrint "Cerrando el programa anterior…"
+  nsExec::ExecToLog 'schtasks /End /TN "MonteMartServidorActualizar"'
+  nsExec::ExecToLog 'schtasks /Change /TN "MonteMartServidorActualizar" /DISABLE'
+  nsExec::ExecToLog 'taskkill /F /IM montemart.exe'
+  nsExec::ExecToLog 'taskkill /F /IM FerreteriaMonteMart.exe'
+  nsExec::ExecToLog 'sc stop MonteMartServidor'
+  ${If} ${FileExists} "$INSTDIR\montemart-servidor.exe"
+    nsExec::ExecToLog '"$INSTDIR\montemart-servidor.exe" desinstalar'
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\pgsql\bin\pg_ctl.exe"
+  ${AndIf} ${FileExists} "${DATA}\basedatos\postmaster.pid"
+    DetailPrint "Deteniendo la base de datos de la tienda…"
+    nsExec::ExecToLog '"$INSTDIR\pgsql\bin\pg_ctl.exe" -D "${DATA}\basedatos" -m fast -w -t 60 stop'
+  ${EndIf}
+  ; Lo que siga abierto desde la carpeta del programa se cierra a la fuerza (hasta 30 s).
+  StrCpy $R9 0
+  ${Do}
+    nsExec::ExecToStack `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "$$d='$INSTDIR\'; $$p=Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }; $$p | Stop-Process -Force -ErrorAction SilentlyContinue; @($$p).Count"`
+    Pop $0
+    Pop $1
+    StrCpy $1 $1 1
+    ${If} $1 == "0"
+    ${OrIf} $0 != "0"
+      ${Break}
+    ${EndIf}
+    IntOp $R9 $R9 + 1
+    ${If} $R9 >= 15
+      ${Break}
+    ${EndIf}
+    Sleep 2000
+  ${Loop}
+  Sleep 1000
+FunctionEnd
+
 ; Quita los accesos directos y registros de los programas anteriores (versión 2 por usuario y
 ; el «Servidor de la tienda» por separado).
 Function QuitarAnteriores
@@ -170,12 +215,7 @@ FunctionEnd
 
 Section "Programa" SecMain
   SetShellVarContext all
-  ${If} $Rol == "principal"
-  ${AndIf} ${FileExists} "$INSTDIR\montemart-servidor.exe"
-    DetailPrint "Deteniendo el programa de la tienda anterior…"
-    nsExec::ExecToLog '"$INSTDIR\montemart-servidor.exe" desinstalar'
-    Sleep 2000
-  ${EndIf}
+  Call DetenerTodo
   Call QuitarAnteriores
   SetShellVarContext all
 
@@ -189,6 +229,7 @@ Section "Programa" SecMain
   ${If} $Rol == "principal"
     Call InstalarPrincipal
   ${Else}
+    nsExec::ExecToLog 'schtasks /Delete /F /TN "MonteMartServidorActualizar"'
     ; Caja: deja recibir la respuesta de la principal cuando la busca en la red.
     nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="MonteMart Cajas"'
     nsExec::ExecToLog 'netsh advfirewall firewall add rule name="MonteMart Cajas" dir=in action=allow protocol=UDP program="$INSTDIR\montemart.exe" profile=any'
