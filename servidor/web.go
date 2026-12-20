@@ -11,6 +11,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -73,9 +74,15 @@ func securityHeaders(h http.Handler) http.Handler {
 
 // ---------------------------------------------------------------- aplicación
 
+// rutaApp limpia la ruta pedida («/», «/assets/x.js») a una relativa con «/». Usa path y no
+// filepath: en Windows filepath.Clean("/") da «\» y la página de inicio respondía 404.
+func rutaApp(urlPath string) string {
+	return strings.TrimPrefix(path.Clean("/"+urlPath), "/")
+}
+
 func (s *servidor) app(w http.ResponseWriter, r *http.Request) {
 	c := s.cfg.get()
-	p := strings.TrimPrefix(filepath.Clean("/"+r.URL.Path), "/")
+	p := rutaApp(r.URL.Path)
 	if p == "" || p == "index.html" {
 		if c.TokenNodo == "" || c.CopiaInicial == "" {
 			http.Redirect(w, r, "/servidor/", http.StatusFound)
