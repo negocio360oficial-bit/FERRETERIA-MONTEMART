@@ -264,7 +264,7 @@ func diagnostico(servicio string) string {
 	for _, f := range []struct {
 		nombre string
 		n      int
-	}{{"servidor.log", 30}, {"postgresql.log", 12}} {
+	}{{"servidor.log", 30}, {"postgrest.log", 10}, {"postgresql.log", 8}} {
 		p := filepath.Join(base, "MonteMart Servidor", "registros", f.nombre)
 		b, err := os.ReadFile(p)
 		switch {

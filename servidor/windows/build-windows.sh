@@ -42,6 +42,11 @@ find "$TMP/pgsql/bin" -maxdepth 1 -name '*.dll' ! -name 'wx*' -exec cp {} "$STAG
 find "$TMP/pgsql/lib" -maxdepth 1 -name '*.dll' -exec cp {} "$STAGE/pgsql/lib/" \;
 cp -r "$TMP/pgsql/share" "$STAGE/pgsql/"
 find "$STAGE/pgsql/share/locale" -mindepth 1 -maxdepth 1 ! -name 'es' -exec rm -rf {} +
+# PostgREST para Windows necesita LIBPQ.dll y sus librerías: van junto a postgrest.exe
+# (además, el servidor le agrega pgsql\bin al PATH).
+for d in libpq.dll libssl-3-x64.dll libcrypto-3-x64.dll libintl-9.dll libiconv-2.dll libwinpthread-1.dll; do
+  cp "$TMP/pgsql/bin/$d" "$STAGE/" || { echo "Falta $d en PostgreSQL"; exit 1; }
+done
 rm -rf "$TMP"
 
 # Aplicación: el mismo sitio que publica GitHub Pages.

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -131,6 +132,9 @@ db-pool = 20
 			logf, _ := os.OpenFile(filepath.Join(r.Datos, "registros", "postgrest.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 			cmd := exec.Command(r.Postgrest, conf)
 			ocultarVentana(cmd)
+			// PostgREST para Windows necesita LIBPQ.dll (y sus librerías), que vienen con PostgreSQL.
+			cmd.Env = conPGBinEnPath(r)
+			cmd.Dir = r.Datos
 			cmd.Stdout, cmd.Stderr = logf, logf
 			err := cmd.Start()
 			s.cmd = cmd
@@ -179,4 +183,16 @@ func matarPostgrestHuerfano(r Rutas) {
 		_, _ = run("pkill", "-f", "^"+r.Postgrest+" ")
 	}
 	time.Sleep(300 * time.Millisecond)
+}
+
+// conPGBinEnPath: el entorno con la carpeta bin de PostgreSQL al principio del PATH.
+func conPGBinEnPath(r Rutas) []string {
+	env := os.Environ()
+	for i, e := range env {
+		if len(e) > 5 && strings.EqualFold(e[:5], "PATH=") {
+			env[i] = "PATH=" + r.PGBin + string(os.PathListSeparator) + e[5:]
+			return env
+		}
+	}
+	return append(env, "PATH="+r.PGBin)
 }

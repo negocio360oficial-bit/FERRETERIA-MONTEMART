@@ -18,7 +18,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -66,8 +65,19 @@ func setupLog(r Rutas) {
 	}
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err == nil {
-		log.SetOutput(io.MultiWriter(os.Stderr, f))
+		log.SetOutput(alArchivoYConsola{f})
 	}
+}
+
+// alArchivoYConsola escribe el registro en el archivo y, si hay, en la consola. A diferencia de
+// io.MultiWriter no se detiene si la consola falla: un servicio de Windows no tiene consola y,
+// con MultiWriter, el error de la consola dejaba el archivo de registro vacío.
+type alArchivoYConsola struct{ f *os.File }
+
+func (w alArchivoYConsola) Write(p []byte) (int, error) {
+	n, err := w.f.Write(p)
+	_, _ = os.Stderr.Write(p)
+	return n, err
 }
 
 // arrancar pone en marcha todo y devuelve una función para detenerlo.
@@ -231,6 +241,6 @@ func setupLogActualizar() {
 	_ = os.MkdirAll(filepath.Join(r.Datos, "registros"), 0o755)
 	f, err := os.OpenFile(filepath.Join(r.Datos, "registros", "actualizar.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err == nil {
-		log.SetOutput(io.MultiWriter(os.Stderr, f))
+		log.SetOutput(alArchivoYConsola{f})
 	}
 }

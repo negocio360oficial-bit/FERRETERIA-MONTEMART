@@ -257,6 +257,7 @@ Function InstalarPrincipal
   SetOutPath "$INSTDIR"
   File "stage\montemart-servidor.exe"
   File "stage\postgrest.exe"
+  File "stage\*.dll"
   SetOutPath "$INSTDIR\pgsql"
   File /r "stage\pgsql\*.*"
   ; La aplicación se reemplaza completa (sin archivos de versiones anteriores).

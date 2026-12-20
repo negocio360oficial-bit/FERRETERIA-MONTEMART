@@ -482,6 +482,10 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
   su lugar (espera si Windows aún lo tiene «marcado para eliminación») y el instalador solo lo detiene. El lanzador
   espera mientras el servicio esté iniciando (la primera vez crea la base de datos) y, si falla, muestra el estado del
   servicio y el final de `servidor.log` y `postgresql.log` con «Copiar detalles».
+- **3.0.3:** PostgREST para Windows importa `LIBPQ.dll`: el instalador pone `libpq.dll` y sus librerías (OpenSSL,
+  libintl, libiconv, libwinpthread) junto a `postgrest.exe` y el servidor además le antepone `pgsql\bin` al PATH. Sin
+  esto PostgREST no arrancaba y el servicio terminaba con error. El registro (`servidor.log`) se escribe aunque el
+  servicio no tenga consola (antes `io.MultiWriter` se detenía en la consola y el archivo quedaba vacío).
 - **Instalador** (`servidor/windows/installer.nsi`, administrador): página «¿Qué computadora es esta?». Antes de
   copiar archivos cierra todo lo que los usa (tarea de actualización, lanzador, servicio, PostgreSQL con `pg_ctl stop`,
   y a la fuerza cualquier proceso que siga corriendo desde la carpeta del programa), para que Windows no rechace la
