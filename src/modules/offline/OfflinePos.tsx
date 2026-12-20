@@ -7,6 +7,7 @@ import { formatDateTime, formatMoney, roundMoney } from '@/lib/money'
 import { newUuid } from '@/lib/uuid'
 import { nioToUsdCeil, usdToNio, USD } from '@/modules/pos/api'
 import { printHtml, printProvisionalCut, saleTicketHtml } from '@/modules/pos/ticket'
+import { queVuelva } from '@/lib/servidor'
 import { checkNow } from './connectivity'
 import {
   availableFor, checkPayments, daysLeft, localStock, nextOfflineNumber, offlineTotals, parseQuery, priceCart, provisionalCut,
@@ -102,7 +103,7 @@ export function OfflinePos({ snap, onExit }: { snap: Snapshot; onExit?: () => vo
         <WifiOff className="size-6" />
         <div className="flex-1">
           <p className="text-lg font-bold">SIN CONEXIÓN · Ventas de contado</p>
-          <p className="text-sm">Las ventas se guardan en esta computadora y se envían solas cuando vuelva el internet.</p>
+          <p className="text-sm">Las ventas se guardan en esta computadora y se envían solas cuando vuelva {queVuelva}.</p>
         </div>
         <div className="text-right text-sm">
           <p><b>{snap.session.register_code}</b> · Turno {snap.session.number} · {snap.user_label}</p>
@@ -112,7 +113,7 @@ export function OfflinePos({ snap, onExit }: { snap: Snapshot; onExit?: () => vo
       </header>
       {onExit && (
         <div className="flex flex-wrap items-center gap-3 bg-emerald-600 px-4 py-2 text-white">
-          <p className="flex-1 font-medium">Volvió el internet. Las ventas guardadas se están enviando solas.</p>
+          <p className="flex-1 font-medium">Volvió {queVuelva}. Las ventas guardadas se están enviando solas.</p>
           <Button variant="secondary" disabled={lines.length > 0} onClick={onExit}>{lines.length ? 'Termine la venta para volver' : 'Volver al sistema normal'}</Button>
         </div>
       )}
@@ -179,7 +180,7 @@ export function OfflinePos({ snap, onExit }: { snap: Snapshot; onExit?: () => vo
             <p className="font-medium"><CloudOff className="mr-1 inline size-4" />Este turno sin conexión</p>
             <p>{cut.count} ventas · {formatMoney(cut.total, money)}</p>
             <Button variant="secondary" icon={<Printer className="size-4" />} onClick={printCut}>Corte provisional</Button>
-            <p className="mt-1 text-xs text-slate-500">El corte oficial se hace cuando vuelva el internet.</p>
+            <p className="mt-1 text-xs text-slate-500">El corte oficial se hace cuando vuelva {queVuelva}.</p>
           </div>
         </aside>
       </main>

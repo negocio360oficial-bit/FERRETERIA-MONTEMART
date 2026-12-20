@@ -36,6 +36,10 @@ export function configureProbe(url: string, headers: Record<string, string>) {
   window.addEventListener('offline', () => (servidorLocal ? void probe() : set(false)))
   window.addEventListener('online', () => void probe())
   if (!online) timer = setInterval(() => void probe(), 15_000)
+  // Con el servidor de la tienda se revisa cada 20 segundos: si la computadora principal
+  // se apaga (p. ej., se fue la luz), la caja pasa sola a vender con su copia aunque
+  // nadie esté tocando el sistema.
+  if (servidorLocal) setInterval(() => { if (online) void probe() }, 20_000)
 }
 
 /** fetch para Supabase que avisa si se perdió o volvió la conexión. */

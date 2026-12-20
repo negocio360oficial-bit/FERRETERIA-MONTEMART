@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -86,7 +87,8 @@ func main() {
 
 	pr := &progreso{Fase: "trabajando", Texto: "Abriendo…"}
 	var trabajando sync.Mutex
-	decidir := func() {
+	var decidir func()
+	decidir = func() {
 		if !trabajando.TryLock() {
 			return
 		}
@@ -96,6 +98,17 @@ func main() {
 			pr.poner("listo", "Abriendo el sistema…", url, "")
 		} else {
 			pr.poner("error", msg, "", det)
+			if rol() == "caja" {
+				// La caja sigue buscando sola (p. ej., la principal todavía se está encendiendo).
+				time.AfterFunc(30*time.Second, func() {
+					pr.mu.Lock()
+					fase := pr.Fase
+					pr.mu.Unlock()
+					if fase == "error" {
+						decidir()
+					}
+				})
+			}
 		}
 	}
 
@@ -235,13 +248,29 @@ func elegirURL(op opciones, avance func(string)) (string, string, string) {
 		return c.URL, "", ""
 	}
 	ctx := context.Background()
-	for intento := 0; intento < 3; intento++ {
+	// Esta caja ya trabajó con una principal: al encender todo a la vez (o al volver la luz)
+	// la principal tarda en arrancar, así que se la espera un rato antes de ir a la nube.
+	espera := 10 * time.Second
+	if c.NodoID != "" {
+		espera = esperaPrincipal()
+	}
+	inicio := time.Now()
+	for intento := 0; intento < 3 || time.Since(inicio) < espera; intento++ {
+		if intento == 3 {
+			avance("Esperando a la computadora principal…\nSi se está encendiendo, esta caja entrará sola en cuanto esté lista.")
+		}
 		p, err := buscarPrincipal(ctx, op.puerto, op.destinos, c.NodoID, 2*time.Second)
 		if err == nil && responde(p.url(), 3*time.Second) {
 			_ = os.MkdirAll(filepath.Dir(cachePath), 0o700)
 			b, _ := json.Marshal(cacheCaja{URL: p.url(), NodoID: p.NodoID})
 			_ = os.WriteFile(cachePath, b, 0o600)
 			return p.url(), "", ""
+		}
+		if c.URL != "" && responde(c.URL, 2*time.Second) {
+			return c.URL, "", ""
+		}
+		if err == nil {
+			time.Sleep(2 * time.Second) // contestó pero su sistema aún no responde
 		}
 	}
 	avance("No se encontró la computadora principal. Probando el sistema en línea…")
@@ -251,6 +280,15 @@ func elegirURL(op opciones, avance func(string)) (string, string, string) {
 	return "", "No se encontró la computadora principal de la tienda y no hay internet.\n\n" +
 		"Revise que la computadora principal esté encendida y que esta caja esté conectada al mismo " +
 		"router (Wi-Fi o cable). Luego pulse Reintentar.", ""
+}
+
+// esperaPrincipal: cuánto esperar a una principal conocida que no contesta (3 minutos;
+// MONTEMART_ESPERA_PRINCIPAL en segundos, para pruebas).
+func esperaPrincipal() time.Duration {
+	if n, err := strconv.Atoi(os.Getenv("MONTEMART_ESPERA_PRINCIPAL")); err == nil && n >= 0 {
+		return time.Duration(n) * time.Second
+	}
+	return 3 * time.Minute
 }
 
 // diagnostico: estado del servicio y el final de los registros del programa de la tienda (los

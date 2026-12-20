@@ -486,6 +486,18 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
   libintl, libiconv, libwinpthread) junto a `postgrest.exe` y el servidor además le antepone `pgsql\bin` al PATH. Sin
   esto PostgREST no arrancaba y el servicio terminaba con error. El registro (`servidor.log`) se escribe aunque el
   servicio no tenga consola (antes `io.MultiWriter` se detenía en la consola y el archivo quedaba vacío).
+- **3.0.6 — cajas que siguen vendiendo sin la principal:** una caja abre el sistema desde la principal
+  (`http://<ip>:8080`, `enCaja` en `src/lib/servidor.ts`). Con el POS abierto guarda la misma copia de trabajo que la
+  venta sin internet de la nube (`offline_snapshot`, IndexedDB del origen de la principal). La caja revisa cada 20 s
+  `/auth/v1/health` de la principal (`connectivity.ts`); si deja de contestar (se fue la luz, router apagado) pasa sola
+  al POS sin conexión, guarda las ventas con número provisional `SC-<caja>-NNNN` y, al volver la principal, las envía
+  solas con `sync_offline_sale` (luego suben a la nube con la sincronización normal). Límite: sin la principal la
+  ventana que ya estaba abierta sigue vendiendo, pero si se cierra o recarga no puede volver a abrirse hasta que la
+  principal regrese (la página viene de ella y por `http` no hay copia del navegador).
+- **3.0.6 — arranque automático:** el instalador pone el acceso en el Inicio de Windows para todos los usuarios
+  (`$SMSTARTUP`, se quita al desinstalar). Al encender, una caja que ya conoce su principal la espera hasta 3 minutos
+  («Esperando a la computadora principal…», `MONTEMART_ESPERA_PRINCIPAL` en segundos) antes de abrir el sistema en
+  línea, y si no la encuentra vuelve a buscar sola cada 30 s.
 - **Instalador** (`servidor/windows/installer.nsi`, administrador): página «¿Qué computadora es esta?». Antes de
   copiar archivos cierra todo lo que los usa (tarea de actualización, lanzador, servicio, PostgreSQL con `pg_ctl stop`,
   y a la fuerza cualquier proceso que siga corriendo desde la carpeta del programa), para que Windows no rechace la
@@ -496,5 +508,6 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
   `descargas/servidor.json` y `escritorio.json` apuntan al mismo instalador.
 - Prueba: `e2e/servidor_local.sh` configura con usuario y contraseña (cajera rechazada, contraseña equivocada
   rechazada, sin internet queda esperando y se configura sola al volver), y comprueba que el lanzador encuentra la
-  principal (`montemart-lanzador -buscar`). `nube_proxy.cjs` simula `/auth/v1/token` (contraseña verificada con
+  principal (`montemart-lanzador -buscar`); una caja por la dirección de red sigue cobrando con la principal apagada
+  y la venta llega sola al volver. `nube_proxy.cjs` simula `/auth/v1/token` (contraseña verificada con
   `crypt`, JWT firmado con el secreto local de la prueba).

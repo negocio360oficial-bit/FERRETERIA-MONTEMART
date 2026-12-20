@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { CloudOff, RefreshCw } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { enCaja, servidorLocal } from '@/lib/servidor'
 import { displayLogin } from '@/lib/usuario'
 import type { CashSession } from '@/modules/pos/api'
 import { useOnline } from './connectivity'
@@ -62,7 +63,7 @@ export function OfflineChip({ userId, sessionId, error }: { userId: string; sess
     <span className="flex flex-wrap items-center gap-2 text-xs">
       <span title={error ?? (ready ? `Copia actualizada ${new Date(snap.taken_at).toLocaleTimeString()}` : 'Preparando la copia…')}
         className={ready ? 'rounded bg-emerald-600/80 px-1.5 py-0.5' : 'rounded bg-amber-500/90 px-1.5 py-0.5 text-slate-900'}>
-        {ready ? 'Lista para vender sin internet' : error ? 'Sin modo sin conexión' : 'Preparando modo sin conexión…'}
+        {ready ? (enCaja ? 'Lista para vender sin la principal' : servidorLocal ? 'Lista para vender sin conexión' : 'Lista para vender sin internet') : error ? 'Sin modo sin conexión' : 'Preparando modo sin conexión…'}
       </span>
       {(pending.length > 0 || failed.length > 0) && (
         <button type="button" onClick={() => void sendNow()} disabled={busy}

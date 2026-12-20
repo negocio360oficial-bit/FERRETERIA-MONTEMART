@@ -5,11 +5,15 @@ import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import dgram from 'node:dgram'
+import { networkInterfaces } from 'node:os'
 
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright')
 const OUT = process.env.E2E_OUT
 const BASE = 'http://127.0.0.1:8090'
+// Una caja abre el sistema por la red del local (dirección de la principal, no 127.0.0.1).
+const IP_LAN = Object.values(networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address
+const CAJA = IP_LAN ? `http://${IP_LAN}:8090` : null
 const PASSWORD = process.env.E2E_PASSWORD
 let failed = 0
 const ok = (cond, label) => { if (cond) console.log(`OK: ${label}`); else { failed++; console.log(`FALLO: ${label}`) } }
@@ -49,7 +53,7 @@ async function stopServer() {
 }
 
 const blocked = []
-async function newPage(browser, { sinRed = false } = {}) {
+async function newPage(browser, { sinRed = false, base = BASE } = {}) {
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
   // Como Windows sin red (Wi-Fi apagado): el navegador dice «offline», pero el servidor de la tienda responde.
   if (sinRed) await ctx.addInitScript(() => {
@@ -57,7 +61,7 @@ async function newPage(browser, { sinRed = false } = {}) {
   })
   await ctx.route('**/*', (route) => {
     const u = route.request().url()
-    if (u.startsWith(BASE)) return route.continue()
+    if (u.startsWith(base)) return route.continue()
     blocked.push(u)
     return route.abort()
   })
@@ -65,8 +69,8 @@ async function newPage(browser, { sinRed = false } = {}) {
   page.on('dialog', (d) => d.accept())
   return { ctx, page }
 }
-async function login(page, user, pw = PASSWORD) {
-  await page.goto(`${BASE}/#/login`)
+async function login(page, user, pw = PASSWORD, base = BASE) {
+  await page.goto(`${base}/#/login`)
   await page.getByLabel('Usuario o correo').fill(user)
   await page.getByLabel('Contraseña').fill(pw)
   await page.getByRole('button', { name: 'Ingresar' }).click()
@@ -203,6 +207,43 @@ try {
     await ctx.close()
   }
 
+  // ------------------------------------------------ caja que sigue vendiendo sin la principal
+  // Se va la luz: la principal (y el router) se apagan, la caja (laptop con batería)
+  // tiene el turno abierto y sigue cobrando; al volver la principal, las ventas se envían solas.
+  if (!CAJA) ok(false, 'No hay dirección de red para simular una caja')
+  else {
+    const { ctx, page } = await newPage(browser, { base: CAJA })
+    await login(page, 'cajero@e2e.local', PASSWORD, CAJA)
+    await page.waitForURL((u) => !u.hash.startsWith('#/login'), { timeout: 15000 })
+    await page.goto(`${CAJA}/#/pos`)
+    await waitOk(page.getByText('Lista para vender sin la principal').waitFor({ timeout: 20000 }), 'En la caja, el POS deja lista la copia para vender sin la principal')
+    const ventasAntes = Number(localSql('select count(*) from public.sales'))
+    const mart0 = Number(localSql("select quantity from public.inventory_stock where product_id = (select id from public.products where code = 'MART')"))
+    await stopServer()
+    // Nadie toca el sistema: la caja se da cuenta sola de que la principal no responde.
+    await waitOk(page.getByText('SIN CONEXIÓN · Ventas de contado').waitFor({ timeout: 45000 }), 'Apagada la principal, la caja pasa sola a vender con su copia')
+    ok(await page.getByText(/cuando vuelva la computadora principal/).count() > 0, 'La caja explica que las ventas se envían cuando vuelva la principal')
+    const off = page.getByLabel('Buscar producto')
+    await off.fill('MART'); await off.press('Enter')
+    await page.getByRole('button', { name: 'COBRAR' }).click()
+    await page.getByRole('button', { name: 'Exacto' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Cobrar' }).click()
+    const prov = await page.getByText(/Venta guardada: SC-CAJA1-\d+/).textContent({ timeout: 10000 }).catch(() => null)
+    ok(!!prov, `Sin la principal la caja cobra y guarda la venta con número provisional (${prov ?? 'ninguno'})`)
+    await waitOk(page.waitForFunction(() => document.querySelector('[aria-label="Ventas pendientes de enviar"]')?.textContent === '1', null, { timeout: 5000 }), 'Queda 1 venta guardada en la caja')
+    await startServer()
+    await waitOk(page.getByText('Volvió la computadora principal').waitFor({ timeout: 45000 }), 'La caja detecta sola que volvió la principal')
+    await waitOk(page.waitForFunction(() => document.querySelector('[aria-label="Ventas pendientes de enviar"]')?.textContent === '0', null, { timeout: 30000 }), 'La venta guardada en la caja se envió sola a la principal')
+    const numProv = prov?.replace('Venta guardada: ', '')
+    ok(localSql(`select o.status || '/' || s.offline_number from public.offline_sales o join public.sales s on s.id = o.sale_id where s.offline_number = '${numProv}'`) === `registrada/${numProv}`,
+      'La principal la registra como venta real con su número provisional')
+    ok(Number(localSql('select count(*) from public.sales')) === ventasAntes + 1, 'Llegó una sola vez (sin duplicados)')
+    ok(Number(localSql("select quantity from public.inventory_stock where product_id = (select id from public.products where code = 'MART')")) === mart0 - 1, 'La venta de la caja descontó el inventario de la principal')
+    await page.getByRole('button', { name: 'Volver al sistema normal' }).click()
+    await waitOk(page.getByText('Lista para vender sin la principal').waitFor({ timeout: 20000 }), 'La caja vuelve al POS normal')
+    await ctx.close()
+  }
+
   // ------------------------------------------------ otros módulos sin internet
   {
     const { ctx, page } = await newPage(browser)
@@ -278,7 +319,7 @@ try {
     const { ctx, page } = await newPage(browser)
     await login(page, 'nuevo', 'Nuevo-2026-ok')
     await waitOk(page.waitForURL((u) => !u.hash.startsWith('#/login'), { timeout: 15000 }), 'Después de reiniciar, todo sigue (se entra y los datos están)')
-    ok(Number(localSql("select count(*) from public.sales")) === Number(nubeSql('select count(*) from public.sales')) + 1, 'La venta hecha sin internet sigue guardada')
+    ok(Number(localSql("select count(*) from public.sales")) === Number(nubeSql('select count(*) from public.sales')) + 2, 'Las ventas hechas sin internet (en la principal y en la caja) siguen guardadas')
     await ctx.close()
   }
   // ------------------------------------------------ cambios en la nube mientras la tienda no tiene internet

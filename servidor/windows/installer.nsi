@@ -238,6 +238,8 @@ Section "Programa" SecMain
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
   CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\montemart.exe" "" "$INSTDIR\icono.ico" 0 SW_SHOWNORMAL "" "Abrir el sistema de ${APPNAME}"
   CreateShortCut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\montemart.exe" "" "$INSTDIR\icono.ico" 0 SW_SHOWNORMAL "" "Abrir el sistema de ${APPNAME}"
+  ; Se abre solo al encender la computadora (para todos los usuarios de Windows).
+  CreateShortCut "$SMSTARTUP\${APPNAME}.lnk" "$INSTDIR\montemart.exe" "" "$INSTDIR\icono.ico" 0 SW_SHOWNORMAL "" "Abrir el sistema de ${APPNAME} al encender"
 
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   SetRegView 64
@@ -323,6 +325,7 @@ Section "Uninstall"
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="MonteMart Cajas"'
   Delete "$DESKTOP\${APPNAME}.lnk"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
+  Delete "$SMSTARTUP\${APPNAME}.lnk"
   Delete "$SMPROGRAMS\${APPNAME} (estado de la computadora principal).lnk"
   Delete "$SMPROGRAMS\${APPNAME} (restaurar respaldo).lnk"
   ; Solo se borra la carpeta del programa si es una de las esperadas. Los DATOS (ProgramData) se conservan.
