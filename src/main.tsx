@@ -11,8 +11,11 @@ import { registerServiceWorker } from './lib/pwa'
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
-    mutations: { retry: 0 },
+    // «always»: las consultas no se pausan por el aviso «sin red» del navegador. La conexión
+    // la decide el propio sistema (modules/offline/connectivity): con el servidor de la tienda
+    // se trabaja sin internet, y una consulta en pausa se confundía con «no tiene empresa».
+    queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false, networkMode: 'always' },
+    mutations: { retry: 0, networkMode: 'always' },
   },
 })
 

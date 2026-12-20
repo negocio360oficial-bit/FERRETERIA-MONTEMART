@@ -49,8 +49,12 @@ async function stopServer() {
 }
 
 const blocked = []
-async function newPage(browser) {
+async function newPage(browser, { sinRed = false } = {}) {
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+  // Como Windows sin red (Wi-Fi apagado): el navegador dice «offline», pero el servidor de la tienda responde.
+  if (sinRed) await ctx.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false })
+  })
   await ctx.route('**/*', (route) => {
     const u = route.request().url()
     if (u.startsWith(BASE)) return route.continue()
@@ -136,7 +140,7 @@ try {
   ok(nubeCaida, 'La nube está apagada (sin internet)')
 
   {
-    const { ctx, page } = await newPage(browser)
+    const { ctx, page } = await newPage(browser, { sinRed: true })
     await login(page, 'cajero@e2e.local', 'equivocada')
     await waitOk(page.getByText(/incorrect|inválid|credenciales/i).first().waitFor({ timeout: 10000 }), 'Sin internet: contraseña equivocada no entra')
     await login(page, 'dueno@e2e.local')
@@ -144,6 +148,21 @@ try {
     await waitOk(page.getByText('Servidor de la tienda', { exact: true }).first().waitFor({ timeout: 10000 }), 'El pie indica que trabaja con el servidor de la tienda')
     await page.waitForTimeout(1500)
     ok(Number(localSql("select count(*) from public.audit_logs where action = 'inicio_sesion' and id >= 1000000000000")) >= 1, 'El inicio de sesión queda en la bitácora local (numeración local)')
+    await page.evaluate(() => dispatchEvent(new Event('offline')))
+    await page.waitForTimeout(1500)
+    ok(await page.getByTestId('aviso-sin-internet').count() === 0, 'Aunque Windows diga «sin red», no dice que el servidor de la tienda no responde')
+    // Cerrar sesión y volver a entrar: entra a su empresa (nunca «Registre su empresa»).
+    await page.getByRole('button', { name: 'Cerrar sesión' }).first().click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar sesión' }).click()
+    await page.getByLabel('Usuario o correo').waitFor({ timeout: 10000 })
+    // Se corta la red con el sistema abierto: Windows avisa «offline» a la ventana.
+    await page.evaluate(() => dispatchEvent(new Event('offline')))
+    await page.waitForTimeout(500)
+    await page.getByLabel('Usuario o correo').fill('dueno@e2e.local')
+    await page.getByLabel('Contraseña').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Ingresar' }).click()
+    await waitOk(page.getByText('Servidor de la tienda', { exact: true }).first().waitFor({ timeout: 15000 }), 'Sin red: al cerrar sesión y volver a entrar, entra a su empresa')
+    ok(await page.getByText('Registre su empresa').count() === 0, 'Nunca ofrece registrar una empresa nueva')
 
     // Abrir turno con usuario y contraseña del cajero, sin internet.
     await page.goto(`${BASE}/#/pos`)

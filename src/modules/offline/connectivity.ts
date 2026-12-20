@@ -2,9 +2,13 @@
 // (si fallan por red, no hay conexión) y por los avisos del navegador. Sin conexión,
 // se prueba cada 15 segundos hasta que vuelva.
 import { useSyncExternalStore } from 'react'
+import { servidorLocal } from '@/lib/servidor'
 
 const hasWindow = typeof window !== 'undefined'
-let online = hasWindow ? navigator.onLine : true
+// Con el servidor de la tienda el sistema está en la red del local (o en esta misma
+// computadora): que Windows diga «sin internet» no significa que no responda. Se confía
+// solo en las respuestas del propio servidor.
+let online = hasWindow && !servidorLocal ? navigator.onLine : true
 let probeUrl: string | null = null
 let probeHeaders: Record<string, string> = {}
 let timer: ReturnType<typeof setInterval> | null = null
@@ -29,7 +33,7 @@ async function probe() {
 export function configureProbe(url: string, headers: Record<string, string>) {
   probeUrl = url; probeHeaders = headers
   if (!hasWindow) return
-  window.addEventListener('offline', () => set(false))
+  window.addEventListener('offline', () => (servidorLocal ? void probe() : set(false)))
   window.addEventListener('online', () => void probe())
   if (!online) timer = setInterval(() => void probe(), 15_000)
 }

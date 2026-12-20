@@ -74,8 +74,25 @@ const RespaldoPage = lazy(() => import('@/modules/empresa/RespaldoPage'))
 
 const guard = (perms: string[], el: ReactNode) => <RequirePerm perms={perms}>{el}</RequirePerm>
 
+/** No se pudo leer la empresa del usuario: nunca se confunde con «no tiene empresa». */
+function EmpresaNoCargada({ error, onRetry }: { error: unknown; onRetry: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="grid min-h-dvh place-items-center bg-slate-100 p-4" data-testid="empresa-no-cargada">
+      <div className="w-full max-w-md rounded-xl border border-slate-300 bg-white p-6 text-center shadow">
+        <h1 className="text-xl font-semibold">No se pudo cargar su empresa</h1>
+        <div className="mt-3 text-left"><ErrorBox error={friendlyError(error)} /></div>
+        <button type="button" disabled={busy} className="mt-4 w-full rounded-lg bg-emerald-700 px-4 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
+          onClick={async () => { setBusy(true); try { await onRetry() } finally { setBusy(false) } }}>
+          {busy ? 'Reintentando…' : 'Reintentar'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function Private() {
-  const { loading, companies, company } = useCompany()
+  const { loading, companies, company, companiesReady, companiesError, refresh } = useCompany()
   const online = useOnline()
   const qc = useQueryClient()
   // Al volver la conexión se reintenta lo que falló (empresa, permisos…).
@@ -83,6 +100,10 @@ function Private() {
   // Sin conexión y sin los datos de la empresa: explicar qué hacer (no quedarse cargando).
   if (!online && !company) return <SinInternetPantalla />
   if (loading) return <Spinner label="Cargando su empresa…" />
+  // Solo se ofrece registrar una empresa si el servidor CONFIRMÓ que el usuario no tiene
+  // ninguna; si la consulta falló o no terminó, se explica y se reintenta.
+  if (!company && companiesError) return <EmpresaNoCargada error={companiesError} onRetry={refresh} />
+  if (!companiesReady && !company) return <Spinner label="Cargando su empresa…" />
   if (companies.length === 0) return <CreateCompanyPage />
   if (company?.locked && company.role_code !== 'superadmin') return <SistemaCerradoPage message={company.lock_message} />
   return (

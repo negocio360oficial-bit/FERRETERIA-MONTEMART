@@ -15,6 +15,7 @@ import { servidorLocal } from '@/lib/servidor'
 import { deactivateSnapshot } from '@/modules/offline/storage'
 import { NubeSyncEstado, TiendaActivaAviso } from '@/modules/empresa/SyncEstado'
 import { SinInternetAviso } from '@/modules/empresa/TiendaConexion'
+import { useOnline } from '@/modules/offline/connectivity'
 
 /** Título de la sección según la ruta (se toma de los botones del panel). */
 function sectionTitle(pathname: string) {
@@ -38,16 +39,6 @@ function Clock() {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t) }, [])
   return <span>{now.toLocaleString('es-NI', { timeZone: timezone, dateStyle: 'short', timeStyle: 'short' })}</span>
-}
-
-function useOnline() {
-  const [online, setOnline] = useState(() => navigator.onLine)
-  useEffect(() => {
-    const on = () => setOnline(true), off = () => setOnline(false)
-    window.addEventListener('online', on); window.addEventListener('offline', off)
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
-  }, [])
-  return online
 }
 
 /** Menú completo (cajón lateral) con los mismos botones del panel. */

@@ -20,6 +20,10 @@ export type CompanyRef = {
 
 type CompanyState = {
   loading: boolean
+  /** La lista de empresas llegó del servidor (solo entonces «sin empresas» es cierto). */
+  companiesReady: boolean
+  /** No se pudo obtener la lista de empresas (sin conexión, error del servidor…). */
+  companiesError: unknown
   companies: CompanyRef[]
   company: CompanyRef | null
   branch: BranchRef | null
@@ -113,6 +117,8 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
 
   const value: CompanyState = {
     loading: ctxQuery.isLoading || (!!company && permsQuery.isLoading),
+    companiesReady: ctxQuery.isSuccess,
+    companiesError: ctxQuery.error,
     companies,
     company,
     branch,
