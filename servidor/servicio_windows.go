@@ -3,12 +3,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
 	"time"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )
@@ -49,6 +51,10 @@ func correrComoServicio(r Rutas) {
 	}
 }
 
+// instalarServicio crea el servicio o, si ya existe (actualización), lo deja apuntando a este
+// programa, automático y con reinicio si falla; luego lo inicia. No se borra y se vuelve a crear:
+// un servicio recién borrado queda «marcado para eliminación» hasta que Windows suelta todos
+// sus usos, y crearlo encima en ese momento lo deja sin arrancar o desaparece al reiniciar.
 func instalarServicio() error {
 	exePath, err := os.Executable()
 	if err != nil {
@@ -59,19 +65,42 @@ func instalarServicio() error {
 		return fmt.Errorf("abra el instalador como administrador: %w", err)
 	}
 	defer m.Disconnect()
-	if s, err := m.OpenService(nombreServicio); err == nil {
-		s.Close()
-		return nil // ya instalado
-	}
-	s, err := m.CreateService(nombreServicio, exePath, mgr.Config{
+	cfg := mgr.Config{
 		DisplayName: "Ferretería MonteMart - Servidor de la tienda",
 		Description: "Sistema completo de la ferretería para trabajar sin internet.",
 		StartType:   mgr.StartAutomatic,
 		// Cuenta sin privilegios de administrador (como el servicio oficial de PostgreSQL).
 		ServiceStartName: `NT AUTHORITY\NetworkService`,
-	}, "servir")
-	if err != nil {
-		return err
+	}
+	var s *mgr.Service
+	for intento := 0; ; intento++ {
+		if s, err = m.OpenService(nombreServicio); err == nil {
+			actual, qerr := s.Config()
+			if qerr == nil {
+				actual.BinaryPathName = fmt.Sprintf(`"%s" servir`, exePath)
+				actual.StartType = mgr.StartAutomatic
+				actual.DisplayName, actual.Description = cfg.DisplayName, cfg.Description
+				actual.ServiceStartName = cfg.ServiceStartName
+				err = s.UpdateConfig(actual)
+			} else {
+				err = qerr
+			}
+		} else {
+			s, err = m.CreateService(nombreServicio, exePath, cfg, "servir")
+		}
+		if err == nil {
+			break
+		}
+		if s != nil {
+			s.Close()
+			s = nil
+		}
+		// ERROR_SERVICE_MARKED_FOR_DELETE (1072): esperar a que Windows termine de borrarlo.
+		if errors.Is(err, windows.ERROR_SERVICE_MARKED_FOR_DELETE) && intento < 60 {
+			time.Sleep(time.Second)
+			continue
+		}
+		return fmt.Errorf("no se pudo registrar el servicio: %w", err)
 	}
 	defer s.Close()
 	// Si se cae, Windows lo vuelve a iniciar.
@@ -80,7 +109,13 @@ func instalarServicio() error {
 		{Type: mgr.ServiceRestart, Delay: 15 * time.Second},
 		{Type: mgr.ServiceRestart, Delay: 60 * time.Second},
 	}, 3600)
-	return s.Start()
+	if q, err := s.Query(); err == nil && q.State != svc.Stopped {
+		return nil // ya está en marcha
+	}
+	if err := s.Start(); err != nil && !errors.Is(err, windows.ERROR_SERVICE_ALREADY_RUNNING) {
+		return fmt.Errorf("no se pudo iniciar el servicio: %w", err)
+	}
+	return nil
 }
 
 func desinstalarServicio() error {

@@ -20,3 +20,11 @@ func mensaje(titulo, texto string, reintentar bool) bool {
 	fmt.Fprintln(os.Stderr, titulo+": "+texto)
 	return false
 }
+
+// Fuera de Windows (pruebas) no hay servicio: se puede simular con MONTEMART_ESTADO_SERVICIO.
+func estadoServicio() (string, string) {
+	if v := os.Getenv("MONTEMART_ESTADO_SERVICIO"); v != "" {
+		return v, "Servicio simulado: " + v
+	}
+	return "en_marcha", ""
+}

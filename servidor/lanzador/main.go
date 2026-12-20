@@ -188,19 +188,41 @@ func elegirURL(op opciones, avance func(string)) (string, string, string) {
 		if op.estado {
 			local += "servidor/"
 		}
-		// Al encender la computadora el programa de la tienda tarda un poco en arrancar.
+		// Al encender la computadora (o la primera vez, que crea la base de datos) el programa de
+		// la tienda tarda en arrancar: se espera mientras el servicio esté iniciando o en marcha.
 		avance("Iniciando el sistema de esta computadora…")
-		for i := 0; i < 120; i++ {
-			if responde(local, 2*time.Second) {
+		inicio := time.Now()
+		var detenidoDesde time.Time
+		for {
+			if responde(local, 3*time.Second) {
 				return local, "", ""
 			}
-			if i == 10 {
-				avance("Iniciando el sistema de esta computadora… Al encender la computadora puede tardar hasta un par de minutos.")
+			est, det := estadoServicio()
+			switch est {
+			case "no_instalado":
+				return "", "Falta el programa de la tienda en esta computadora.\n\nVuelva a instalar Ferretería MonteMart y elija " +
+					"«Computadora principal». Los datos de la tienda no se pierden.", diagnostico(det)
+			case "detenido":
+				if detenidoDesde.IsZero() {
+					detenidoDesde = time.Now()
+				}
+				// Windows lo reinicia solo si se cayó (a los 5, 15 y 60 s).
+				if time.Since(detenidoDesde) > 80*time.Second {
+					return "", "El sistema de esta computadora se detuvo y no vuelve a arrancar.\n\nPulse Reintentar. Si sigue igual, " +
+						"envíe a soporte una foto de los detalles de abajo.", diagnostico(det)
+				}
+			default:
+				detenidoDesde = time.Time{}
 			}
-			time.Sleep(time.Second)
+			if time.Since(inicio) > 15*time.Second {
+				avance("Preparando el sistema de esta computadora…\nLa primera vez, o después de una actualización, puede tardar varios minutos. No cierre esta ventana.")
+			}
+			if time.Since(inicio) > 12*time.Minute {
+				return "", "El sistema de esta computadora no terminó de arrancar.\n\nPulse Reintentar o reinicie la computadora. " +
+					"Si sigue igual, envíe a soporte una foto de los detalles de abajo.", diagnostico(det)
+			}
+			time.Sleep(2 * time.Second)
 		}
-		return "", "El sistema de esta computadora no arrancó.\n\nPulse Reintentar. Si sigue igual, reinicie la computadora; " +
-			"si aun así no abre, vuelva a instalar el programa (los datos de la tienda no se pierden).", ultimasLineasRegistro()
 	}
 
 	avance("Buscando la computadora principal de la tienda…")
@@ -231,22 +253,34 @@ func elegirURL(op opciones, avance func(string)) (string, string, string) {
 		"router (Wi-Fi o cable). Luego pulse Reintentar.", ""
 }
 
-// ultimasLineasRegistro: el final del registro del programa de la tienda (lo pueden leer todos
-// los usuarios de la computadora), para que soporte vea por qué no arrancó.
-func ultimasLineasRegistro() string {
+// diagnostico: estado del servicio y el final de los registros del programa de la tienda (los
+// puede leer cualquier usuario de la computadora), para que soporte vea por qué no arrancó.
+func diagnostico(servicio string) string {
+	partes := []string{servicio}
 	base := os.Getenv("ProgramData")
 	if base == "" {
-		return ""
+		base = `C:\ProgramData`
 	}
-	b, err := os.ReadFile(filepath.Join(base, "MonteMart Servidor", "registros", "servidor.log"))
-	if err != nil {
-		return "No hay registro del programa de la tienda (" + err.Error() + ")."
+	for _, f := range []struct {
+		nombre string
+		n      int
+	}{{"servidor.log", 30}, {"postgresql.log", 12}} {
+		p := filepath.Join(base, "MonteMart Servidor", "registros", f.nombre)
+		b, err := os.ReadFile(p)
+		switch {
+		case err != nil:
+			partes = append(partes, "--- "+f.nombre+": no se pudo leer ("+err.Error()+")")
+		case strings.TrimSpace(string(b)) == "":
+			partes = append(partes, "--- "+f.nombre+": vacío")
+		default:
+			lineas := strings.Split(strings.TrimRight(strings.ReplaceAll(string(b), "\r", ""), "\n"), "\n")
+			if len(lineas) > f.n {
+				lineas = lineas[len(lineas)-f.n:]
+			}
+			partes = append(partes, "--- "+f.nombre+":\n"+strings.Join(lineas, "\n"))
+		}
 	}
-	lineas := strings.Split(strings.TrimRight(string(b), "\r\n"), "\n")
-	if len(lineas) > 25 {
-		lineas = lineas[len(lineas)-25:]
-	}
-	return strings.Join(lineas, "\n")
+	return strings.Join(partes, "\n")
 }
 
 func responde(url string, t time.Duration) bool {
@@ -290,7 +324,7 @@ const pantallaHTML = `<!doctype html>
 <div id="giro" class="giro"></div>
 <p id="texto">Abriendo…</p>
 <div id="error" hidden><button id="reintentar">Reintentar</button>
-<details id="det" hidden><summary>Detalles para soporte</summary><pre id="detalles"></pre></details></div>
+<details id="det" open hidden><summary>Detalles para soporte</summary><pre id="detalles"></pre><button id="copiar" type="button">Copiar detalles</button></details></div>
 </div>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -305,6 +339,7 @@ async function ver() {
   $('det').hidden = !e.detalles; $('detalles').textContent = e.detalles || '';
   setTimeout(ver, err ? 3000 : 700);
 }
+$('copiar').onclick = async () => { try { await navigator.clipboard.writeText($('detalles').textContent); $('copiar').textContent = 'Copiado'; } catch (x) {} };
 $('reintentar').onclick = async () => { await fetch('/reintentar', {method: 'POST'}).catch(() => {}); };
 ver();
 </script></body></html>`

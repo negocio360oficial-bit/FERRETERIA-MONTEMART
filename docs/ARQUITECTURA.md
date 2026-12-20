@@ -476,6 +476,12 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
 - **La ventana abre al instante** (3.0.1): el lanzador sirve en `127.0.0.1:<puerto al azar>` una pantalla «Iniciando… /
   Buscando la computadora principal…» y la ventana pasa sola al sistema cuando sabe qué abrir. Si falla lo explica con
   «Reintentar» y, en la principal, muestra el final de `registros\servidor.log` en «Detalles para soporte».
+- **Arranque en Windows** (3.0.2): los programas auxiliares (`pg_ctl`, `initdb`) escriben su salida en un archivo
+  temporal, no en una tubería: `pg_ctl start` deja a PostgreSQL con la tubería heredada y esperar su cierre colgaba el
+  servicio para siempre en «iniciando». El servicio ya no se borra al actualizar: `instalar` lo crea o lo actualiza en
+  su lugar (espera si Windows aún lo tiene «marcado para eliminación») y el instalador solo lo detiene. El lanzador
+  espera mientras el servicio esté iniciando (la primera vez crea la base de datos) y, si falla, muestra el estado del
+  servicio y el final de `servidor.log` y `postgresql.log` con «Copiar detalles».
 - **Instalador** (`servidor/windows/installer.nsi`, administrador): página «¿Qué computadora es esta?». Antes de
   copiar archivos cierra todo lo que los usa (tarea de actualización, lanzador, servicio, PostgreSQL con `pg_ctl stop`,
   y a la fuerza cualquier proceso que siga corriendo desde la carpeta del programa), para que Windows no rechace la

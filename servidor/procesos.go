@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -31,10 +32,25 @@ func exe(dir, name string) string {
 
 func (r Rutas) pgdata() string { return filepath.Join(r.Datos, "basedatos") }
 
+// run ejecuta un programa auxiliar y devuelve lo que escribió. La salida va a un archivo
+// temporal y NO a una tubería: en Windows «pg_ctl start» deja a PostgreSQL (que sigue en
+// marcha) con una copia heredada de la tubería, y esperar su fin colgaba el arranque para siempre.
 func run(name string, args ...string) (string, error) {
+	f, err := os.CreateTemp("", "montemart-salida-*.txt")
+	if err != nil {
+		// Sin carpeta temporal: se ejecuta igual, sin guardar lo que escribe.
+		cmd := exec.Command(name, args...)
+		ocultarVentana(cmd)
+		return "", cmd.Run()
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
 	cmd := exec.Command(name, args...)
 	ocultarVentana(cmd)
-	out, err := cmd.CombinedOutput()
+	cmd.Stdout, cmd.Stderr = f, f
+	err = cmd.Run()
+	_, _ = f.Seek(0, 0)
+	out, _ := io.ReadAll(io.LimitReader(f, 1<<20))
 	return string(out), err
 }
 

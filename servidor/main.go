@@ -9,7 +9,7 @@
 // Uso:
 //
 //	montemart-servidor [-datos DIR] [-pgbin DIR] [-postgrest EXE] [-app DIR]
-//	montemart-servidor instalar | desinstalar   (servicio de Windows)
+//	montemart-servidor instalar | detener | desinstalar   (servicio de Windows)
 //	montemart-servidor restaurar [-si] [archivo] (administrador; ver restaurar.go)
 //	montemart-servidor actualizar               (tarea programada; ver actualizar.go)
 package main
@@ -179,6 +179,13 @@ func main() {
 			if err := f(args[1:]); err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				log.Print(err)
+				os.Exit(1)
+			}
+			return
+		case "detener":
+			// Lo usa el instalador antes de reemplazar archivos (no borra el servicio).
+			if _, err := detenerServicio(); err != nil {
+				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}
 			return

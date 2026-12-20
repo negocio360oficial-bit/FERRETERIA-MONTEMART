@@ -157,10 +157,9 @@ Function DetenerTodo
   nsExec::ExecToLog 'schtasks /Change /TN "MonteMartServidorActualizar" /DISABLE'
   nsExec::ExecToLog 'taskkill /F /IM montemart.exe'
   nsExec::ExecToLog 'taskkill /F /IM FerreteriaMonteMart.exe'
-  nsExec::ExecToLog 'sc stop MonteMartServidor'
-  ${If} ${FileExists} "$INSTDIR\montemart-servidor.exe"
-    nsExec::ExecToLog '"$INSTDIR\montemart-servidor.exe" desinstalar'
-  ${EndIf}
+  ; El servicio solo se DETIENE (no se borra): se actualiza en su lugar al terminar.
+  DetailPrint "Deteniendo el programa de la tienda…"
+  nsExec::ExecToLog `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "Stop-Service -Name MonteMartServidor -Force -ErrorAction SilentlyContinue"`
   ${If} ${FileExists} "$INSTDIR\pgsql\bin\pg_ctl.exe"
   ${AndIf} ${FileExists} "${DATA}\basedatos\postmaster.pid"
     DetailPrint "Deteniendo la base de datos de la tienda…"

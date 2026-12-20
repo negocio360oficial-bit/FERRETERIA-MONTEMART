@@ -1,12 +1,15 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
 	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -63,4 +66,49 @@ func mensaje(titulo, texto string, reintentar bool) bool {
 	}
 	r, _, _ := pMessageBox.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags)
 	return r == 4 // IDRETRY
+}
+
+// estadoServicio consulta el servicio del programa de la tienda sin pedir permisos de administrador.
+// Devuelve "no_instalado", "detenido", "iniciando", "en_marcha", "deteniendo" o "desconocido",
+// y un texto para soporte (ruta del programa, código de salida).
+func estadoServicio() (string, string) {
+	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return "desconocido", "No se pudo consultar los servicios: " + err.Error()
+	}
+	defer windows.CloseServiceHandle(scm)
+	nombre, _ := windows.UTF16PtrFromString("MonteMartServidor")
+	h, err := windows.OpenService(scm, nombre, windows.SERVICE_QUERY_STATUS|windows.SERVICE_QUERY_CONFIG)
+	if err != nil {
+		if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+			return "no_instalado", "El servicio MonteMartServidor no está instalado."
+		}
+		return "desconocido", "No se pudo abrir el servicio: " + err.Error()
+	}
+	defer windows.CloseServiceHandle(h)
+	var st windows.SERVICE_STATUS
+	if err := windows.QueryServiceStatus(h, &st); err != nil {
+		return "desconocido", "No se pudo leer el estado del servicio: " + err.Error()
+	}
+	det := fmt.Sprintf("Servicio MonteMartServidor: estado %d, código de salida %d/%d", st.CurrentState, st.Win32ExitCode, st.ServiceSpecificExitCode)
+	var need uint32
+	_ = windows.QueryServiceConfig(h, nil, 0, &need)
+	if need > 0 {
+		buf := make([]byte, need)
+		cfg := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0]))
+		if windows.QueryServiceConfig(h, cfg, need, &need) == nil {
+			det += fmt.Sprintf("\nPrograma: %s\nInicio: %d", windows.UTF16PtrToString(cfg.BinaryPathName), cfg.StartType)
+		}
+	}
+	switch st.CurrentState {
+	case windows.SERVICE_STOPPED:
+		return "detenido", det
+	case windows.SERVICE_START_PENDING:
+		return "iniciando", det
+	case windows.SERVICE_RUNNING:
+		return "en_marcha", det
+	case windows.SERVICE_STOP_PENDING:
+		return "deteniendo", det
+	}
+	return "desconocido", det
 }
