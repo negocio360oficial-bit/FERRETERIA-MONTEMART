@@ -396,6 +396,33 @@ Una computadora de la ferretería que queda encendida lleva el **sistema complet
 - Limpieza: la nube borra lo que todos los servidores activos ya recibieron (después de 15 días, para poder recuperar
   una tienda restaurada); la tienda, lo enviado hace más de 7 días.
 
+### 11.1b Saldos calculados con movimientos (varias computadoras, etapa 1)
+
+Migración `20261227000001_sync_saldos_por_movimientos.sql`, prueba `22_sync_saldos_por_movimientos.sql`. Para que varias
+computadoras puedan trabajar sin internet y juntarse sin descuadres, los saldos **no se copian**: cada base los
+recalcula con los movimientos (que sí se copian, nunca se pisan y no dependen del orden):
+
+| Saldo | Fórmula |
+|---|---|
+| `inventory_stock.quantity` | Σ `inventory_movements.quantity` (bodega, producto) |
+| `product_lots.qty_available` / `qty_received` | Σ movimientos del lote / Σ entradas positivas (entrada, compra, traslado) |
+| `accounts_receivable.balance/status` | monto − abonos aplicados − `sale_returns.credit_applied` |
+| `accounts_payable.balance/status` | monto − pagos aplicados |
+| `sale_items.returned_qty` | Σ `sale_return_items.quantity` |
+| `purchase_order_items.received_qty` | Σ recibido en compras no anuladas |
+
+- `app.sync_apply_change` llama al final a `app.sync_recalc(tabla, fila)`: al recibir un movimiento, abono, pago,
+  devolución o compra se recalcula lo que depende de él; si llega la fila de saldo de otra computadora, se vuelve a
+  calcular con lo de aquí. En la tienda, esas tablas (`app.sync_es_derivada`) no cuentan como conflicto.
+- Lo que se pasa al juntar no se pierde ni rompe la sincronización: queda en `app.sync_avisos` (`existencia_negativa`,
+  `lote_negativo`, `cobro_excedente`, `pago_excedente`, `devolucion_excedente`) y el aviso se quita solo si deja de
+  aplicar. Una cuenta cobrada de más queda pagada (saldo 0) con el excedente en el aviso; lo devuelto nunca pasa de lo
+  vendido. Los lotes pueden quedar negativos (se quitó `product_lots_qty_available_check`).
+- `app.sync_recalc_empresa(empresa)` recalcula todo (devuelve 1 si algo cambió). Antes de la migración se comprobó con
+  todos los datos de las pruebas y con producción que cada saldo guardado es igual a su fórmula.
+- Pendiente (etapas siguientes): varias computadoras activas a la vez con serie propia, costo promedio, crédito repartido
+  entre cajas, precios solo desde administración, avisos visibles en la aplicación.
+
 ### 11.2 Respaldos, restauración y actualización automática (etapa 3)
 
 - **Respaldos** (`servidor/respaldo.go`, dentro del servicio): `pg_dump -Fc` de la base de la tienda, verificado con

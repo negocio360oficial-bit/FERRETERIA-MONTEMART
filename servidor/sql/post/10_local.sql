@@ -98,7 +98,9 @@ language sql stable as $$
 $$;
 
 -- Aplica cambios recibidos de la nube. Si la misma fila cambió en la tienda
--- y aún no se envió, gana la tienda (se anota el conflicto).
+-- y aún no se envió, gana la tienda (se anota el conflicto). Las filas de
+-- saldos (existencias, lotes, cuentas, devuelto, recibido) no compiten: se
+-- aplican y se vuelven a calcular con los movimientos (app.sync_recalc).
 create or replace function local_srv.sync_aplicar_nube(p_changes jsonb) returns jsonb
 language plpgsql as $$
 declare
@@ -108,7 +110,7 @@ declare
 begin
   perform set_config('app.sync_apply', 'on', true);
   for c in select * from jsonb_array_elements(p_changes) loop
-    if exists (select 1 from app.sync_changes s where s.id > v_push and s.tabla = c ->> 'tabla' and s.pk = c -> 'pk') then
+    if not app.sync_es_derivada(c ->> 'tabla') and exists (select 1 from app.sync_changes s where s.id > v_push and s.tabla = c ->> 'tabla' and s.pk = c -> 'pk') then
       insert into local_srv.sync_conflictos(tabla, pk, fila_nube) values (c ->> 'tabla', c -> 'pk', c -> 'fila');
       n_conf := n_conf + 1;
       continue;
