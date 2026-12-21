@@ -73,7 +73,7 @@ func newPrimera(cop *copiador, alListo func()) *primera {
 	}
 	nombre = strings.TrimSpace(nombre)
 	if len(nombre) < 2 {
-		nombre = "Computadora principal"
+		nombre = "Computadora de la tienda"
 	}
 	seg := 30
 	if v, err := strconv.Atoi(os.Getenv("MONTEMART_SYNC_SEGUNDOS")); err == nil && v > 0 {
@@ -197,7 +197,7 @@ func (p *primera) intentar(ped pedidoPrimera) estadoPrimera {
 			return estadoPrimera{Estado: "elegir_empresa", Empresas: empresas, Mensaje: "Elija la empresa de esta tienda"}
 		}
 	}
-	err = p.cop.vincularCon("Configurando esta computadora como la principal…", func(ctx context.Context) (vinculo, error) {
+	err = p.cop.vincularCon("Configurando esta computadora…", func(ctx context.Context) (vinculo, error) {
 		var v vinculo
 		err := p.cop.cloudRPCComo(ctx, sesion, "sync_link_auto",
 			map[string]any{"p_company": empresa, "p_name": p.nombre, "p_reemplazar": ped.Reemplazar}, &v)

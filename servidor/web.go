@@ -256,7 +256,7 @@ func (s *servidor) panel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !isLocalRequest(r) {
-			writeJSON(w, 403, map[string]any{"ok": false, "message": "La configuración solo se hace desde la computadora principal"})
+			writeJSON(w, 403, map[string]any{"ok": false, "message": "La configuración solo se hace desde la misma computadora"})
 			return
 		}
 		var ped pedidoPrimera

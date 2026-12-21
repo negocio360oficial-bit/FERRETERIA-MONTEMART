@@ -213,8 +213,8 @@ func elegirURL(op opciones, avance func(string)) (string, string, string) {
 			est, det := estadoServicio()
 			switch est {
 			case "no_instalado":
-				return "", "Falta el programa de la tienda en esta computadora.\n\nVuelva a instalar Ferretería MonteMart y elija " +
-					"«Computadora principal». Los datos de la tienda no se pierden.", diagnostico(det)
+				return "", "Falta el programa de la tienda en esta computadora.\n\nVuelva a instalar Ferretería MonteMart " +
+					"(no hay que elegir nada). Los datos de la tienda no se pierden.", diagnostico(det)
 			case "detenido":
 				if detenidoDesde.IsZero() {
 					detenidoDesde = time.Now()

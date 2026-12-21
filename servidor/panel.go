@@ -19,8 +19,8 @@ const panelHTML = `<!doctype html>
  li{margin:4px 0}
 </style></head>
 <body><main>
-<h1>Ferretería MonteMart · Computadora principal</h1>
-<p>Esta computadora guarda el sistema completo para trabajar sin internet y lo comparte con las cajas de la tienda.</p>
+<h1>Ferretería MonteMart · Esta computadora</h1>
+<p>Esta computadora guarda su propia copia del sistema para seguir vendiendo sin internet. Cuando hay internet se pone al día sola con el sistema en línea y con las demás computadoras de la tienda.</p>
 <div class="card" id="estado">Cargando…</div>
 <div class="card" id="primera" hidden>
  <h2 style="font-size:18px;margin-top:0">Primera configuración</h2>
@@ -105,7 +105,7 @@ async function cargar() {
   accion('actualizar', '/servidor/api/actualizar', null, 'Pidiendo…');
   accion('guardar-externa', '/servidor/api/copia-externa', () => ({carpeta: $('externa').value}), 'Guardando…');
   $('primera').hidden = !LOCAL || listo;
-  if (!LOCAL && !listo) $('estado').innerHTML += '<p>La primera configuración se hace en la computadora principal.</p>';
+  if (!LOCAL && !listo) $('estado').innerHTML += '<p>La primera configuración se hace en esta misma computadora (no desde otra).</p>';
   if (!listo && !copiando) mostrarConfig(r.configuracion || {});
   if (listo && esperandoListo) location.href = '/';
 }

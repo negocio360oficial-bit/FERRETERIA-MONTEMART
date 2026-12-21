@@ -312,8 +312,8 @@ Decisión del cliente (dic. 2026): si se cae el internet, cada caja sigue vendie
 ## 10. Programa de Windows
 
 * **Versión 3 (actual): un solo programa** para todas las computadoras, «Ferretería MonteMart para Windows»
-  (`descargas/FerreteriaMonteMart-Setup.exe`, lo arma `servidor/windows/build-windows.sh <versión>`). Al instalar se elige
-  **Computadora principal** (el servidor de la tienda, §11) o **Caja**. El acceso directo «Ferretería MonteMart» abre
+  (`descargas/FerreteriaMonteMart-Setup.exe`, lo arma `servidor/windows/build-windows.sh <versión>`). Desde la 3.0.9 el
+  instalador **no pregunta nada**: cada computadora guarda su propia copia (el servidor de la tienda, §11, §11.1c). El acceso directo «Ferretería MonteMart» abre
   `montemart.exe` (lanzador, `servidor/lanzador/`, sin consola) que abre el sistema en su propia ventana de Edge/Chrome
   en modo aplicación; la persona nunca escribe direcciones. Detalle en §11.5.
 * El parámetro `?escritorio=N` se recuerda en `sessionStorage` de esa ventana para ocultar el botón de descarga
@@ -551,8 +551,10 @@ punta `e2e/varias_computadoras.sh` (dos servidores de la tienda + nube simulada;
   y a la fuerza cualquier proceso que siga corriendo desde la carpeta del programa), para que Windows no rechace la
   escritura («Error al abrir el archivo para escritura»). Un solo instalador a la vez. Principal = todo
   lo de §11 + regla de firewall UDP 8089 + accesos «estado» y «restaurar respaldo» en el menú Inicio. Caja = solo el
-  lanzador + regla de firewall para recibir la respuesta. Una computadora que ya tiene los datos de la tienda sigue como
-  principal. Silencioso: `/S [/ROL=principal|caja]` (la actualización automática de la principal lo usa sin `/ROL`).
+  lanzador + regla de firewall para recibir la respuesta. Desde la 3.0.9 todas se instalan con copia propia («principal»);
+  solo con `/ROL=caja` (casos especiales) se instala únicamente el lanzador, y nunca se le quita la copia a una
+  computadora que ya la tiene. Una caja de versiones anteriores que se reinstale pasa a tener su copia (la primera vez
+  pide el usuario y la contraseña de la dueña). Silencioso: `/S` (la actualización automática lo usa sin `/ROL`).
   `descargas/servidor.json` y `escritorio.json` apuntan al mismo instalador.
 - Prueba: `e2e/servidor_local.sh` configura con usuario y contraseña (cajera rechazada, contraseña equivocada
   rechazada, sin internet queda esperando y se configura sola al volver), y comprueba que el lanzador encuentra la

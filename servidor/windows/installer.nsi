@@ -1,15 +1,15 @@
 ; Ferretería MonteMart para Windows (10/11, 64 bits): UN SOLO PROGRAMA para todas las computadoras.
-; Al instalar se elige el papel de la computadora:
-;  - PRINCIPAL: guarda el sistema completo para trabajar sin internet (PostgreSQL, que solo escucha
-;    dentro de la computadora, + PostgREST + el programa de la tienda como servicio de Windows que
-;    arranca solo). La primera vez que se abre, la dueña entra con su usuario y contraseña y la
-;    computadora se vincula sola con la nube (si no hay internet, espera a que vuelva).
-;  - CAJA: solo el programa que abre el sistema; encuentra sola a la principal en la red del local.
-; Ambas abren el sistema en su propia ventana con el acceso directo «Ferretería MonteMart».
-; Los datos de la principal quedan en C:\ProgramData\MonteMart Servidor (solo sistema y
-; administradores). Desinstalar NO borra los datos.
-; Instalación silenciosa: /S [/ROL=principal|caja]. Sin /ROL, una computadora que ya tiene el
-; programa de la tienda sigue como principal y las demás quedan como caja.
+; El instalador NO pregunta nada: cada computadora guarda su propia copia completa del sistema
+; para trabajar sin internet (PostgreSQL, que solo escucha dentro de la computadora, + PostgREST +
+; el programa de la tienda como servicio de Windows que arranca solo). La primera vez que se abre,
+; se entra con el usuario y contraseña de la dueña o un administrador y la computadora se suma sola
+; a las demás de la tienda (si no hay internet, espera a que vuelva). Cada una vende con su propia
+; numeración y todas se ponen al día entre sí por medio de la nube.
+; El sistema se abre en su propia ventana con el acceso directo «Ferretería MonteMart».
+; Los datos quedan en C:\ProgramData\MonteMart Servidor (solo sistema y administradores).
+; Desinstalar NO borra los datos.
+; Instalación silenciosa: /S. Solo para casos especiales, /ROL=caja instala únicamente la ventana
+; que trabaja con otra computadora de la tienda por el router (sin copia propia).
 ; Compilar: ver build-windows.sh
 Unicode true
 SetCompressor /SOLID lzma
@@ -39,18 +39,15 @@ VIAddVersionKey /LANG=3082 "LegalCopyright" "© ${APPNAME}"
 
 Var Rol
 Var YaPrincipal
-Var RadioPrincipal
-Var RadioCaja
 
 !define MUI_ICON "icono.ico"
 !define MUI_UNICON "icono.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "Este asistente instalará ${APPNAME} en esta computadora.$\r$\n$\r$\nEl sistema se abre en su propia ventana y sigue funcionando sin internet: la computadora principal de la tienda guarda todo y las cajas trabajan con ella por el router del local. Cuando vuelve el internet, todo se pone al día solo con el sistema en línea.$\r$\n$\r$\nPresione Siguiente para continuar."
+!define MUI_WELCOMEPAGE_TEXT "Este asistente instalará ${APPNAME} en esta computadora.$\r$\n$\r$\nNo hay que elegir nada: esta computadora guarda su propia copia del sistema y sigue vendiendo aunque se vaya el internet. Cuando vuelve, se pone al día sola con el sistema en línea y con las demás computadoras de la tienda.$\r$\n$\r$\nPresione Siguiente para continuar."
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION AbrirPrograma
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir ${APPNAME} ahora"
 !insertmacro MUI_PAGE_WELCOME
-Page custom PaginaRol PaginaRolSalir
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -84,50 +81,14 @@ Function .onInit
   ${OrIf} ${FileExists} "${DATA}\servidor.json"
     StrCpy $YaPrincipal "1"
   ${EndIf}
-  ; Papel: el de la línea de comandos, si no el actual, si no «caja».
+  ; Todas las computadoras guardan su copia, salvo que se pida /ROL=caja (y nunca se le
+  ; quita la copia a una computadora que ya la tiene).
   ${GetParameters} $1
   ClearErrors
   ${GetOptions} $1 "/ROL=" $Rol
-  ${If} $Rol != "principal"
-  ${AndIf} $Rol != "caja"
-    ${If} $YaPrincipal == "1"
-      StrCpy $Rol "principal"
-    ${Else}
-      StrCpy $Rol "caja"
-    ${EndIf}
-  ${EndIf}
-FunctionEnd
-
-Function PaginaRol
-  ; Una computadora que ya guarda los datos de la tienda sigue siendo la principal.
-  ${If} $YaPrincipal == "1"
-    Abort
-  ${EndIf}
-  !insertmacro MUI_HEADER_TEXT "¿Qué computadora es esta?" "Elija una opción. Solo una computadora de la tienda es la principal."
-  nsDialogs::Create 1018
-  Pop $0
-  ${NSD_CreateRadioButton} 0 0 100% 14u "Computadora principal de la tienda"
-  Pop $RadioPrincipal
-  ${NSD_CreateLabel} 14u 16u -14u 40u "Guarda todo el sistema para trabajar sin internet. Debe quedar encendida mientras se trabaja. La primera vez que se abre, la dueña entra con su usuario y contraseña de siempre (con internet solo esa vez)."
-  Pop $0
-  ${NSD_CreateRadioButton} 0 62u 100% 14u "Caja u otra computadora de la tienda"
-  Pop $RadioCaja
-  ${NSD_CreateLabel} 14u 78u -14u 36u "Trabaja con la computadora principal por el router del local (Wi-Fi o cable), con o sin internet. No hay que configurar nada."
-  Pop $0
-  ${If} $Rol == "principal"
-    ${NSD_Check} $RadioPrincipal
-  ${Else}
-    ${NSD_Check} $RadioCaja
-  ${EndIf}
-  nsDialogs::Show
-FunctionEnd
-
-Function PaginaRolSalir
-  ${NSD_GetState} $RadioPrincipal $0
-  ${If} $0 == ${BST_CHECKED}
+  ${If} $Rol != "caja"
+  ${OrIf} $YaPrincipal == "1"
     StrCpy $Rol "principal"
-  ${Else}
-    StrCpy $Rol "caja"
   ${EndIf}
 FunctionEnd
 
@@ -308,9 +269,10 @@ Function InstalarPrincipal
   ; (la instala de noche, o enseguida si se pidió desde la página de estado).
   nsExec::ExecToLog 'schtasks /Create /F /TN "MonteMartServidorActualizar" /SC MINUTE /MO 15 /RU SYSTEM /RL HIGHEST /TR "\"$INSTDIR\montemart-servidor.exe\" actualizar"'
 
-  ; Estado de la computadora principal y restauración de respaldos (menú Inicio).
-  CreateShortCut "$SMPROGRAMS\${APPNAME} (estado de la computadora principal).lnk" "$INSTDIR\montemart.exe" "-estado" "$INSTDIR\icono.ico" 0 SW_SHOWNORMAL "" "Estado, respaldos y actualizaciones"
-  CreateShortCut "$SMPROGRAMS\${APPNAME} (restaurar respaldo).lnk" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -WindowStyle Hidden -Command $\"Start-Process -Verb RunAs -FilePath '$INSTDIR\montemart-servidor.exe' -ArgumentList 'restaurar','-pausa'$\"" "$INSTDIR\icono.ico" 0 SW_SHOWMINIMIZED "" "Restaurar un respaldo de la computadora principal"
+  ; Estado de esta computadora y restauración de respaldos (menú Inicio).
+  Delete "$SMPROGRAMS\${APPNAME} (estado de la computadora principal).lnk"
+  CreateShortCut "$SMPROGRAMS\${APPNAME} (estado de esta computadora).lnk" "$INSTDIR\montemart.exe" "-estado" "$INSTDIR\icono.ico" 0 SW_SHOWNORMAL "" "Estado, respaldos y actualizaciones"
+  CreateShortCut "$SMPROGRAMS\${APPNAME} (restaurar respaldo).lnk" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" "-NoProfile -WindowStyle Hidden -Command $\"Start-Process -Verb RunAs -FilePath '$INSTDIR\montemart-servidor.exe' -ArgumentList 'restaurar','-pausa'$\"" "$INSTDIR\icono.ico" 0 SW_SHOWMINIMIZED "" "Restaurar un respaldo de esta computadora"
 FunctionEnd
 
 Section "Uninstall"
@@ -327,6 +289,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
   Delete "$SMSTARTUP\${APPNAME}.lnk"
   Delete "$SMPROGRAMS\${APPNAME} (estado de la computadora principal).lnk"
+  Delete "$SMPROGRAMS\${APPNAME} (estado de esta computadora).lnk"
   Delete "$SMPROGRAMS\${APPNAME} (restaurar respaldo).lnk"
   ; Solo se borra la carpeta del programa si es una de las esperadas. Los DATOS (ProgramData) se conservan.
   StrCpy $1 "$INSTDIR" "" -20
