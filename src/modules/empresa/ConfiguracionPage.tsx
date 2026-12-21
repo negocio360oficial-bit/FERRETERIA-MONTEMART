@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { TipoCambioCard } from '@/modules/caja/TipoCambio'
 import { ServidorTiendaCard } from '@/modules/empresa/ServidorTienda'
+import { AvisosSyncCard } from '@/modules/empresa/AvisosSync'
 import { Button, Card, ErrorBox, Field, Input, PageHeader, Select, Spinner, Textarea, Toggle, useToast } from '@/components/ui'
 
 type Settings = {
@@ -157,6 +158,7 @@ export default function ConfiguracionPage() {
       </form>
       <TipoCambioCard className="mt-4" />
       <ServidorTiendaCard className="mt-4" />
+      <AvisosSyncCard className="mt-4" />
     </>
   )
 }

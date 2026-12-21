@@ -64,6 +64,7 @@ const huella = `select concat_ws('|',
   (select count(*) from public.cash_movements),
   (select string_agg(doc_type || ':' || series || '=' || next_number, ',' order by branch_id, doc_type, series) from public.document_sequences),
   (select string_agg(name, ',' order by code) from public.customers),
+  (select string_agg(code || ':' || name, ',' order by code) from public.products),
   (select string_agg(code || ':' || coalesce(sync_node_name, ''), ',' order by code) from public.registers))`
 const stockMart = `select quantity from public.inventory_stock where product_id = (select id from public.products where code = 'MART')`
 
@@ -123,7 +124,24 @@ try {
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}`, apikey: tk, Prefer: 'return=minimal' }, body: JSON.stringify({ name }) }).then((r) => r.status)
   const eds = [await editar('A', tkA, 'Constructora (cambio en A)'), await editar('B', tkA2, 'Constructora (cambio en B)')]
   ok(eds.every((x) => x < 300), `Las dos cambian el mismo cliente sin conexión (${eds})`)
-  ok(sqlEn('A', "select count(*) from public.sales where number like 'TA1-%'") === '4' && sqlEn('B', "select count(*) from public.sales where number like 'TA2-%'") === '4',
+  // Las dos crean sin conexión un producto con el MISMO código y lo venden.
+  const unidad = sqlEn('A', "select id from public.product_units where code = 'UND'")
+  const lista = sqlEn('A', 'select id from public.price_lists where position = 1')
+  const crear = (L, tk, nombre) => rpc(L, tk, 'save_product', { p_company: co, p: { code: 'DUP', name: nombre, unit_id: unidad,
+    prices: [{ price_list_id: lista, price: 50 }] } })
+  const pA = await crear('A', tkA, 'Producto nuevo creado en A'), pB = await crear('B', tkA2, 'Producto nuevo creado en B')
+  ok(pA?.id && pB?.id && pA.id !== pB.id, `Las dos crean el producto «DUP» sin conexión (${JSON.stringify(pA).slice(0, 60)} / ${JSON.stringify(pB).slice(0, 60)})`)
+  const wh = sqlEn('A', 'select id from public.warehouses where is_default limit 1')
+  for (const [L, tk] of [['A', tkA], ['B', tkA2]]) {
+    await rpc(L, tk, 'post_inventory_document', { p_company: co, p_doc: { doc_type: 'entrada', warehouse_id: wh, reason: 'otro',
+      lines: [{ product_id: sqlEn(L, "select id from public.products where code = 'DUP'"), quantity: 5, unit_cost: 20 }] } })
+  }
+  const venderDup = (L, tk) => rpc(L, tk, 'create_sale', { p_company: co, p_sale: {
+    lines: [{ product_id: sqlEn(L, "select id from public.products where code = 'DUP'"), quantity: 1 }],
+    payments: [{ method_id: efe, amount: 50 }], client_request_id: crypto.randomUUID() } })
+  const dA = await venderDup('A', tkA), dB = await venderDup('B', tkB)
+  ok(dA?.ok === true && dB?.ok === true, `Cada una vende su producto «DUP» sin conexión (${JSON.stringify(dA).slice(0, 80)})`)
+  ok(sqlEn('A', "select count(*) from public.sales where number like 'TA1-%'") === '5' && sqlEn('B', "select count(*) from public.sales where number like 'TA2-%'") === '5',
     'Sin internet, cada una siguió con su serie')
 
   // ------------------------------------------------ vuelve el internet: todo converge
@@ -145,8 +163,34 @@ try {
   const cli = nubeSql("select name from public.customers where code = 'CONST'")
   ok(cli.startsWith('Constructora (cambio en') && sqlEn('A', "select name from public.customers where code = 'CONST'") === cli
     && sqlEn('B', "select name from public.customers where code = 'CONST'") === cli, `El mismo cliente cambiado en las dos queda igual en las tres (${cli})`)
-  ok(nubeSql("select count(*) from app.sync_avisos where tipo <> 'existencia_negativa'") === '0', 'No hay otras alertas (turnos y cobros sin choques)')
-  ok(Number(nubeSql('select sum(total) from public.sales where number like \'TA1-%\' or number like \'TA2-%\'')) === 115 * 16,
+  const dups = nubeSql("select string_agg(code, ',' order by code) from public.products where code like 'DUP%'")
+  ok(/^DUP,DUP-[0-9A-F]{4}$/.test(dups), `El código repetido se resolvió solo: uno queda «DUP» y el otro con sufijo, igual en las tres (${dups})`)
+  for (const L of ['A', 'B']) {
+    const st = await estado(L)
+    ok(st?.sync && st.sync.errores === 0 && !st.sync.error, `${L} no tiene errores de sincronización (${JSON.stringify(st?.sync)})`)
+  }
+  ok(nubeSql("select count(*) from public.sale_items si join public.products p on p.id = si.product_id where p.code like 'DUP%'") === '2',
+    'Las ventas de los dos productos «DUP» llegaron a la nube')
+  ok(nubeSql("select count(*) from app.sync_avisos where tipo = 'codigo_repetido'") === '1', 'Queda un aviso del código repetido para revisarlo')
+  {
+    const tkNube = (await fetch('http://127.0.0.1:3557/auth/v1/token?grant_type=password', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'dueno@e2e.local', password: PASSWORD }) }).then((x) => x.json())).access_token
+    const av = await fetch('http://127.0.0.1:3557/rest/v1/rpc/sync_avisos_list', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tkNube}`, apikey: tkNube }, body: JSON.stringify({ p_company: co }) }).then((x) => x.json())
+    ok(Array.isArray(av) && av.some((a) => /Existencia negativa: «Martillo/.test(a.texto)) && av.some((a) => /código de producto «DUP»/.test(a.texto)),
+      `En el sistema en línea la dueña ve los avisos con texto claro (${Array.isArray(av) ? av.map((a) => a.texto.slice(0, 50)).join(' | ') : JSON.stringify(av)})`)
+    const nodos = await fetch('http://127.0.0.1:3557/rest/v1/rpc/sync_nodes_list', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tkNube}`, apikey: tkNube }, body: JSON.stringify({ p_company: co }) }).then((x) => x.json())
+    if (!(Array.isArray(nodos) && nodos.every((n) => n.por_recibir === 0))) {
+      console.log('  ' + nubeSql(`select string_agg(n.name || ':' || n.pull_cursor || ' max ' || (select max(id) from app.sync_changes), ' / ') from app.sync_nodes n where status = 'activo'`))
+      console.log('  ' + nubeSql(`select string_agg(x, ' ; ') from (select c.tabla || ' ' || coalesce(n.name, 'nube') || ' ' || count(*) as x from app.sync_changes c left join app.sync_nodes n on n.id = c.origen
+        where c.id > (select min(pull_cursor) from app.sync_nodes where status = 'activo') group by c.tabla, n.name) y`))
+    }
+    ok(Array.isArray(nodos) && nodos.length === 2 && nodos.every((n) => n.numero && n.last_push_at && n.last_pull_at && n.por_recibir === 0),
+      `La nube muestra cada computadora con su número, último envío y recepción, al día (${JSON.stringify(nodos.map((n) => [n.numero, n.name, n.por_recibir]))})`)
+  }
+  ok(nubeSql("select count(*) from app.sync_avisos where tipo not in ('existencia_negativa', 'codigo_repetido')") === '0', 'No hay otras alertas (turnos y cobros sin choques)')
+  ok(Number(nubeSql('select sum(total) from public.sales where number like \'TA1-%\' or number like \'TA2-%\'')) === 115 * 16 + 100,
     'El total vendido en la nube es la suma exacta de lo vendido en las dos')
 } catch (e) {
   failed++

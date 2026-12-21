@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2, Expand, Info, RefreshCw, Settings, ShieldChe
 import { useActiveCompany } from '@/context/CompanyProvider'
 import { supabase } from '@/lib/supabase'
 import { needsReview, useOfflineInbox } from '@/modules/ventas/SinConexionPage'
+import { useSyncAvisos } from '@/modules/empresa/AvisosSync'
 import { BrandLogo } from '@/components/BrandLogo'
 import { Button, cx, Modal } from '@/components/ui'
 import { formatDateTime, formatMoney } from '@/lib/money'
@@ -117,6 +118,7 @@ export default function DashboardPage() {
 
   const offlineInbox = useOfflineInbox(companyId, can('ventas.ver_todas'))
   const offlineToReview = (offlineInbox.data ?? []).filter(needsReview).length
+  const syncAvisos = useSyncAvisos()
 
   type Aviso = { text: string; to?: string; tone: 'warn' | 'info' }
   const avisos: Aviso[] = []
@@ -127,6 +129,7 @@ export default function DashboardPage() {
   if (a?.vencidos) avisos.push({ text: `Hay ${a.vencidos} lotes caducados con existencia.`, to: '/lotes?f=vencidos', tone: 'warn' })
   if (overdue.data?.length) avisos.push({ text: `${overdue.data.length} clientes con crédito vencido (${formatMoney(overdue.data.reduce((t, r) => t + Number(r.overdue), 0), money)}).`, to: '/cxc?f=morosos', tone: 'warn' })
   if (offlineToReview) avisos.push({ text: `${offlineToReview} ventas hechas sin conexión necesitan revisión.`, to: '/ventas/sin-conexion', tone: 'warn' })
+  if (syncAvisos.data?.length) avisos.push({ text: `${syncAvisos.data.length} avisos de las computadoras para revisar (inventario, cobros o turnos).`, to: '/configuracion', tone: 'warn' })
   if (security.data) avisos.push({ text: `${security.data} intentos no autorizados en las últimas 24 h.`, to: '/bitacora?tipo=security', tone: 'warn' })
 
   function refresh() { void qc.invalidateQueries() }

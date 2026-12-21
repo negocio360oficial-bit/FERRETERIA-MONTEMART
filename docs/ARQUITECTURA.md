@@ -441,8 +441,31 @@ punta `e2e/varias_computadoras.sh` (dos servidores de la tienda + nube simulada;
   `turno_duplicado`. Revocar o reemplazar una computadora libera sus cajas.
 - **Misma fila cambiada en dos computadoras**: gana la última que llegó a la nube, en todas: `sync_pull` entrega a cada
   computadora solo la versión más reciente de cada fila (si la última es suya, se queda con la suya).
-- Pendiente: códigos repetidos creados sin conexión (productos/clientes), costo promedio, estados de cotizaciones y
+- Pendiente: costo promedio, estados de cotizaciones y
   apartados, crédito repartido entre cajas, precios solo desde administración, avisos visibles en la aplicación.
+
+### 11.1d Códigos repetidos, avisos y estado de cada computadora (etapa 4)
+
+Migración `20261229000001_sync_codigos_repetidos_y_avisos.sql`, prueba `24_sync_codigos_repetidos.sql` y
+`e2e/varias_computadoras.sh`.
+
+- **Mismo código creado sin conexión en dos computadoras** (producto, código de barras, cliente, proveedor, marca,
+  categoría, departamento, categoría de finanzas, impuesto, unidad, bodega, caja, sucursal, forma de pago, rol, lote,
+  factura de proveedor): antes la nube rechazaba el segundo y lo que dependía de él (sus ventas) tampoco llegaba.
+  `app.sync_apply_change` atrapa la violación única, busca la regla en `app.sync_unicos` y la resuelve con
+  `app.sync_resolver_unico`: se queda con el código el registro de **id menor** y al otro se le agrega un sufijo con el
+  inicio de su id (`MART-3F2A`; respeta el largo y los caracteres permitidos de cada columna). Es la misma regla en la
+  nube y en cada computadora, sin importar el orden en que lleguen, así que todas quedan iguales. Marcas de
+  «predeterminado» repetidas (cliente, impuesto, bodega, sucursal principal): queda la del id menor. Deja el aviso
+  `codigo_repetido` / `factura_repetida` / `predeterminado_repetido`.
+- **Avisos visibles**: `public.sync_avisos_list(empresa)` (solo `empresa.editar`) devuelve cada aviso con un texto claro
+  y si se quita solo. En la aplicación: tarjeta «Avisos de las computadoras» en Configuración y una línea en ¡AVISOS!
+  del panel. Los que se quitan solos desaparecen al corregir la causa (conteo, cerrar turno…); los de códigos se dan por
+  revisados con `public.sync_aviso_revisado` (queda en la bitácora). Los avisos se calculan en cada base; la lista del
+  sistema en línea es la de la nube.
+- **Estado de cada computadora**: `sync_nodes_list` devuelve además número, último envío y recepción y cuántos cambios le
+  faltan por recibir. En Configuración se ve «Conectada y al día» o «Sin conexión desde …» (más de 10 minutos sin
+  comunicarse).
 
 ### 11.2 Respaldos, restauración y actualización automática (etapa 3)
 
