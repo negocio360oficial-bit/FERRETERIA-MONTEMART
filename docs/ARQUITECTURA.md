@@ -467,6 +467,13 @@ Migración `20261229000001_sync_codigos_repetidos_y_avisos.sql`, prueba `24_sync
   faltan por recibir. En Configuración se ve «Conectada y al día» o «Sin conexión desde …» (más de 10 minutos sin
   comunicarse).
 
+### 11.1e Límite de 7 días sin internet
+
+- Sin internet se puede iniciar sesión con la última contraseña conocida, pero solo mientras la última sincronización correcta (`local_srv.sync_estado.ultimo_ok`) tenga 7 días o menos (`limiteSinInternet` en `servidor/auth.go`). Así un usuario dado de baja o una contraseña cambiada en la nube no siguen sirviendo indefinidamente en una computadora desconectada.
+- Pasado el límite, el inicio de sesión y la renovación del token responden `sin_internet_7_dias` con un mensaje en español: la cajera que está trabajando sale al renovarse el token (cada hora). Lo vendido ya está guardado en la tienda y se envía al volver el internet.
+- `/servidor/api/estado` devuelve `sync.dias_sin_internet` y `sync.limite_dias`; desde 2 días antes del límite la app muestra un aviso rojo (`LimiteSinInternetAviso`). Una computadora que nunca se sincronizó (sin `ultimo_ok`) no se bloquea.
+- Prueba: `e2e/servidor_local.mjs` (8 días bloquea, 6 días entra con aviso).
+
 ### 11.2 Respaldos, restauración y actualización automática (etapa 3)
 
 - **Respaldos** (`servidor/respaldo.go`, dentro del servicio): `pg_dump -Fc` de la base de la tienda, verificado con

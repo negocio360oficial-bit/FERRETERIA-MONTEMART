@@ -13,7 +13,7 @@ import { unsentBeforeLeaving } from '@/modules/offline/sync'
 import { DownloadWindowsLink, OldDesktopNotice, isDesktopApp } from '@/lib/desktop'
 import { servidorLocal } from '@/lib/servidor'
 import { deactivateSnapshot } from '@/modules/offline/storage'
-import { NubeSyncEstado, TiendaActivaAviso } from '@/modules/empresa/SyncEstado'
+import { LimiteSinInternetAviso, NubeSyncEstado, TiendaActivaAviso } from '@/modules/empresa/SyncEstado'
 import { SinInternetAviso } from '@/modules/empresa/TiendaConexion'
 import { useOnline } from '@/modules/offline/connectivity'
 
@@ -193,6 +193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {open && <MenuDrawer onClose={() => setOpen(false)} />}
 
       <TiendaActivaAviso companyId={company?.company_id} />
+      <LimiteSinInternetAviso />
       {!online && <SinInternetAviso />}
       <OldDesktopNotice />
 

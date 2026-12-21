@@ -179,8 +179,14 @@ try {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tkNube}`, apikey: tkNube }, body: JSON.stringify({ p_company: co }) }).then((x) => x.json())
     ok(Array.isArray(av) && av.some((a) => /Existencia negativa: «Martillo/.test(a.texto)) && av.some((a) => /código de producto «DUP»/.test(a.texto)),
       `En el sistema en línea la dueña ve los avisos con texto claro (${Array.isArray(av) ? av.map((a) => a.texto.slice(0, 50)).join(' | ') : JSON.stringify(av)})`)
-    const nodos = await fetch('http://127.0.0.1:3557/rest/v1/rpc/sync_nodes_list', { method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tkNube}`, apikey: tkNube }, body: JSON.stringify({ p_company: co }) }).then((x) => x.json())
+    // Cada computadora recibe en su próxima vuelta de sincronización: se espera hasta 60 s a que ambas estén al día.
+    let nodos = []
+    for (let i = 0; i < 30; i++) {
+      nodos = await fetch('http://127.0.0.1:3557/rest/v1/rpc/sync_nodes_list', { method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tkNube}`, apikey: tkNube }, body: JSON.stringify({ p_company: co }) }).then((x) => x.json())
+      if (Array.isArray(nodos) && nodos.every((n) => n.por_recibir === 0)) break
+      await new Promise((r) => setTimeout(r, 2000))
+    }
     if (!(Array.isArray(nodos) && nodos.every((n) => n.por_recibir === 0))) {
       console.log('  ' + nubeSql(`select string_agg(n.name || ':' || n.pull_cursor || ' max ' || (select max(id) from app.sync_changes), ' / ') from app.sync_nodes n where status = 'activo'`))
       console.log('  ' + nubeSql(`select string_agg(x, ' ; ') from (select c.tabla || ' ' || coalesce(n.name, 'nube') || ' ' || count(*) as x from app.sync_changes c left join app.sync_nodes n on n.id = c.origen

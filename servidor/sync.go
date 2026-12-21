@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -320,7 +321,9 @@ func (s *sincronizador) estadoSync(ctx context.Context) map[string]any {
 	}
 	if ok != nil {
 		st["ultimo_ok"] = ok.Format(time.RFC3339)
+		st["dias_sin_internet"] = math.Floor(time.Since(*ok).Hours()/24*10) / 10
 	}
+	st["limite_dias"] = int(limiteSinInternet.Hours() / 24)
 	if intento != nil {
 		st["ultimo_intento"] = intento.Format(time.RFC3339)
 	}

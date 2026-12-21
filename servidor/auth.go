@@ -24,6 +24,23 @@ import (
 
 const accessTTL = time.Hour
 
+// Sin internet se puede entrar hasta 7 días desde la última vez que esta computadora se puso al día
+// con la nube. Después hay que conectarla un momento: así llegan los cambios de usuarios (cuentas
+// desactivadas, contraseñas nuevas) antes de seguir trabajando.
+const limiteSinInternet = 7 * 24 * time.Hour
+
+const msgLimiteSinInternet = "Esta computadora lleva más de 7 días sin conectarse a internet. Conéctela a internet un momento " +
+	"para que se ponga al día (así se aplican los cambios de usuarios y contraseñas) y vuelva a entrar. Lo vendido no se pierde."
+
+// sinInternetVencido: true si la computadora ya se puso al día alguna vez y de eso hace más del límite.
+func sinInternetVencido(ctx context.Context, pool *pgxpool.Pool) bool {
+	var ok *time.Time
+	if err := pool.QueryRow(ctx, "select ultimo_ok from local_srv.sync_estado").Scan(&ok); err != nil || ok == nil {
+		return false
+	}
+	return time.Since(*ok) > limiteSinInternet
+}
+
 type authService struct {
 	pool   *pgxpool.Pool
 	secret []byte
@@ -222,6 +239,10 @@ func (a *authService) password(ctx context.Context, w http.ResponseWriter, r *ht
 		authError(w, 400, "user_banned", "User is banned")
 		return
 	}
+	if sinInternetVencido(ctx, a.pool) {
+		authError(w, 400, "sin_internet_7_dias", msgLimiteSinInternet)
+		return
+	}
 	refresh := randHex(24)
 	var sid string
 	if err := a.pool.QueryRow(ctx, "insert into auth.sessions(user_id, refresh_hash) values ($1::uuid, $2) returning id::text", u.ID, sha(refresh)).Scan(&sid); err != nil {
@@ -236,6 +257,10 @@ func (a *authService) refresh(ctx context.Context, w http.ResponseWriter, r *htt
 		RefreshToken string `json:"refresh_token"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	if sinInternetVencido(ctx, a.pool) {
+		authError(w, 400, "sin_internet_7_dias", msgLimiteSinInternet)
+		return
+	}
 	h := sha(body.RefreshToken)
 	newTok := randHex(24)
 	var sid, uid string

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CloudOff, RefreshCw, Store } from 'lucide-react'
+import { CloudOff, RefreshCw, Store, WifiOff } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { servidorLocal } from '@/lib/servidor'
 import { cx } from '@/components/ui'
@@ -44,6 +44,39 @@ export function NubeSyncEstado() {
       className={cx('flex items-center gap-1', st.error ? 'text-amber-700' : 'text-emerald-700')}>
       {st.error ? <CloudOff className="size-3" /> : <RefreshCw className="size-3" />} {texto}
     </span>
+  )
+}
+
+/**
+ * En la tienda: sin internet se puede entrar hasta 7 días desde la última vez que esta computadora se puso al
+ * día con la nube (lo exige el servidor de la tienda). Desde 2 días antes del límite se avisa para conectarla.
+ */
+export function LimiteSinInternetAviso() {
+  const [st, setSt] = useState<{ dias_sin_internet?: number; limite_dias?: number } | null>(null)
+  useEffect(() => {
+    if (!servidorLocal) return
+    let vivo = true
+    const leer = () => fetch('/servidor/api/estado', { cache: 'no-store' })
+      .then((r) => r.json()).then((r: { sync?: { dias_sin_internet?: number; limite_dias?: number } }) => { if (vivo) setSt(r.sync ?? null) })
+      .catch(() => { /* la tienda no contesta: no se cambia el aviso */ })
+    void leer()
+    const t = setInterval(leer, 5 * 60_000)
+    return () => { vivo = false; clearInterval(t) }
+  }, [])
+  const dias = st?.dias_sin_internet ?? 0
+  const limite = st?.limite_dias ?? 7
+  if (!servidorLocal || dias < limite - 2) return null
+  const quedan = Math.max(0, limite - dias)
+  return (
+    <div data-testid="aviso-limite-sin-internet" className="no-print flex shrink-0 items-center gap-2 border-b border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-900">
+      <WifiOff className="size-4 shrink-0" />
+      <span>
+        Esta computadora lleva <b>{Math.floor(dias)} días sin internet</b>.
+        {quedan > 0
+          ? <> En {quedan < 1 ? 'menos de un día' : `${Math.ceil(quedan)} día(s)`} no se podrá iniciar sesión hasta conectarla un momento a internet (para recibir los cambios de usuarios y contraseñas).</>
+          : <> Ya no se puede iniciar sesión de nuevo: conéctela un momento a internet.</>}
+      </span>
+    </div>
   )
 }
 

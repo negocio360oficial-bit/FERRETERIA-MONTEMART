@@ -143,6 +143,26 @@ try {
   try { await fetch('http://127.0.0.1:3557/rest/v1/') } catch { nubeCaida = true }
   ok(nubeCaida, 'La nube está apagada (sin internet)')
 
+  // Sin internet se puede entrar hasta 7 días desde la última vez que la computadora se puso al día.
+  {
+    const real = localSql('select ultimo_ok from local_srv.sync_estado')
+    localSql("update local_srv.sync_estado set ultimo_ok = now() - interval '8 days'")
+    const r = await fetch(`${BASE}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'dueno@e2e.local', password: PASSWORD }) }).then((x) => x.json())
+    ok(r.error_code === 'sin_internet_7_dias' && !r.access_token, 'Con más de 7 días sin internet no se inicia sesión')
+    const p1 = await newPage(browser, { sinRed: true })
+    await login(p1.page, 'dueno@e2e.local')
+    await waitOk(p1.page.getByText(/más de 7 días sin conectarse a internet/).first().waitFor({ timeout: 10000 }), 'La pantalla de entrada explica que hay que conectar la computadora un momento')
+    await p1.ctx.close()
+    localSql("update local_srv.sync_estado set ultimo_ok = now() - interval '6 days'")
+    const p2 = await newPage(browser, { sinRed: true })
+    await login(p2.page, 'dueno@e2e.local')
+    await waitOk(p2.page.waitForURL((u) => !u.hash.startsWith('#/login'), { timeout: 15000 }), 'Con 6 días sin internet todavía se entra')
+    await waitOk(p2.page.getByTestId('aviso-limite-sin-internet').waitFor({ timeout: 10000 }), 'Y se avisa que falta poco para tener que conectarla')
+    await p2.ctx.close()
+    localSql(`update local_srv.sync_estado set ultimo_ok = '${real}'`)
+  }
+
   {
     const { ctx, page } = await newPage(browser, { sinRed: true })
     await login(page, 'cajero@e2e.local', 'equivocada')
