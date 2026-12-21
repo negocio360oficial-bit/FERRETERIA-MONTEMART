@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Lock } from 'lucide-react'
 import { useActiveCompany } from '@/context/CompanyProvider'
 import { isolatedClient, revokeSession, supabase } from '@/lib/supabase'
+import { servidorLocal } from '@/lib/servidor'
 import { assertRpcOk, friendlyError } from '@/lib/errors'
 import { loginToEmail } from '@/lib/usuario'
 import { useAuth } from '@/auth/AuthProvider'
@@ -33,12 +34,14 @@ export function OpenSessionPanel({ onOpened }: { onOpened: () => void }) {
     enabled: !!branch,
     queryFn: async () => {
       const [r, s] = await Promise.all([
-        supabase.from('registers').select('id,code,name').eq('branch_id', branch!.id).eq('status', 'activo').order('code'),
+        supabase.from('registers').select('id,code,name,sync_node_id,sync_node_name').eq('branch_id', branch!.id).eq('status', 'activo').order('code'),
         supabase.from('cash_sessions').select('register_id').eq('branch_id', branch!.id).eq('status', 'abierto'),
       ])
       if (r.error) throw r.error
       const busyIds = new Set((s.data ?? []).map((x) => x.register_id))
-      return (r.data ?? []).map((x) => ({ ...x, busy: busyIds.has(x.id) }))
+      // Varias computadoras: cada caja se trabaja en la computadora donde se abrió su primer turno.
+      const aqui = servidorLocal?.nodoId
+      return (r.data ?? []).map((x) => ({ ...x, busy: busyIds.has(x.id), otra: !!aqui && !!x.sync_node_id && x.sync_node_id !== aqui ? (x.sync_node_name || 'otra') : null }))
     },
   })
   async function open() {
@@ -89,7 +92,7 @@ export function OpenSessionPanel({ onOpened }: { onOpened: () => void }) {
           <Field label="Caja">{(id) => (
             <Select id={id} value={reg} onChange={(e) => setReg(e.target.value)}>
               <option value="">Seleccione…</option>
-              {regs.data?.map((r) => <option key={r.id} value={r.id} disabled={r.busy}>{r.code} · {r.name}{r.busy ? ' (turno abierto)' : ''}</option>)}
+              {regs.data?.map((r) => <option key={r.id} value={r.id} disabled={r.busy || !!r.otra}>{r.code} · {r.name}{r.otra ? ` (en la computadora «${r.otra}»)` : r.busy ? ' (turno abierto)' : ''}</option>)}
             </Select>
           )}</Field>
           <Field label="Fondo inicial en córdobas (C$)">{(id) => <Input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} />}</Field>

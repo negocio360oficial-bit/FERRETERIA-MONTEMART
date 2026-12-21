@@ -9,11 +9,13 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -212,6 +214,7 @@ func (c *copiador) copiar(ctx context.Context) error {
 	var start struct {
 		Cursor int64 `json:"cursor"`
 		IDBase int64 `json:"id_base"`
+		Numero int   `json:"numero"`
 	}
 	if err := c.cloudRPC(ctx, "sync_start", map[string]any{"p_token": token}, &start); err != nil {
 		return err
@@ -294,6 +297,10 @@ func (c *copiador) copiar(ctx context.Context) error {
 	if _, err := tx.Exec(ctx, `select local_srv.separar_secuencias($1)`, start.IDBase); err != nil {
 		return fmt.Errorf("secuencias: %w", err)
 	}
+	// Identidad de esta computadora (serie propia de documentos y turnos, cajas asignadas).
+	if err := escribirIdentidad(ctx, tx, start.Numero, c.cfg.get()); err != nil {
+		return fmt.Errorf("identidad: %w", err)
+	}
 	// Sincronización desde cero a partir de esta copia.
 	if _, err := tx.Exec(ctx, `truncate app.sync_changes, local_srv.sync_conflictos, local_srv.sync_errores, local_srv.imagenes_nube restart identity`); err != nil {
 		return fmt.Errorf("sincronización: %w", err)
@@ -305,9 +312,26 @@ func (c *copiador) copiar(ctx context.Context) error {
 		return err
 	}
 	now := time.Now().Format(time.RFC3339)
-	if err := c.cfg.update(func(k *Config) { k.CopiaInicial = now; k.IDBase = start.IDBase }); err != nil {
+	if err := c.cfg.update(func(k *Config) { k.CopiaInicial = now; k.IDBase = start.IDBase; k.Numero = start.Numero }); err != nil {
 		return err
 	}
 	c.set(fmt.Sprintf("Copia completa: %d filas de %s", total, c.cfg.get().EmpresaNombre))
 	return nil
+}
+
+type ejecutor interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// escribirIdentidad guarda en app.sync_local el número, el id y el nombre de esta
+// computadora. Con número, la base usa series propias (TA1-…) y turnos propios (10001…).
+func escribirIdentidad(ctx context.Context, db ejecutor, numero int, c Config) error {
+	if numero <= 0 || c.NodoID == "" {
+		return nil
+	}
+	_, err := db.Exec(ctx, `insert into app.sync_local(clave, valor)
+	    values ('numero', $1), ('nodo_id', $2), ('nodo_nombre', $3)
+	    on conflict (clave) do update set valor = excluded.valor where app.sync_local.valor is distinct from excluded.valor`,
+		strconv.Itoa(numero), c.NodoID, c.NodoNombre)
+	return err
 }

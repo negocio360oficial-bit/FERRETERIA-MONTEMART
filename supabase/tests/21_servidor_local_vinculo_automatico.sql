@@ -48,28 +48,35 @@ select pg_temp.check((pg_temp.get('r1')::jsonb->>'ok')::boolean and length(pg_te
   'La dueña vincula la principal con su usuario y recibe el token del servidor');
 
 select pg_temp.put('r2', public.sync_link_auto(pg_temp.get('co')::uuid, 'OTRA-PC')::text);
-select pg_temp.check(pg_temp.get('r2')::jsonb->>'code' = 'ya_hay_principal' and pg_temp.get('r2')::jsonb->>'nombre' = 'PC-PRINCIPAL',
-  'Si ya hay una principal, se avisa y no se reemplaza sin pedirlo');
+select pg_temp.check((pg_temp.get('r2')::jsonb->>'ok')::boolean and (pg_temp.get('r2')::jsonb->>'numero')::int = 2
+  and (pg_temp.get('r1')::jsonb->>'numero')::int = 1
+  and (pg_temp.get('r2')::jsonb->>'id_base')::bigint <> (pg_temp.get('r1')::jsonb->>'id_base')::bigint,
+  'Varias computadoras: otra computadora se suma con su número (2) y su propio rango de identificadores');
 reset role;
-select pg_temp.check((select count(*) from app.sync_nodes where company_id = pg_temp.get('co')::uuid and status = 'activo') = 1,
-  'Sigue habiendo una sola principal activa');
+select pg_temp.check((select count(*) from app.sync_nodes where company_id = pg_temp.get('co')::uuid and status = 'activo') = 2,
+  'Las dos computadoras quedan activas a la vez');
 set role anon;
 select pg_temp.login(null);
-select pg_temp.check((public.sync_start(pg_temp.get('r1')::jsonb->>'token')->>'ok')::boolean, 'El token de la principal funciona');
+select pg_temp.check((public.sync_start(pg_temp.get('r1')::jsonb->>'token')->>'numero')::int = 1
+  and (public.sync_node_status(pg_temp.get('r2')::jsonb->>'token')->>'numero')::int = 2, 'Cada computadora sabe su número');
 reset role;
 
 set role authenticated;
 select pg_temp.login('d2600000-0000-0000-0000-000000000001');
-select pg_temp.put('r3', public.sync_link_auto(pg_temp.get('co')::uuid, 'OTRA-PC', true)::text);
-select pg_temp.check((pg_temp.get('r3')::jsonb->>'ok')::boolean and pg_temp.get('r3')::jsonb->>'node_name' = 'OTRA-PC'
+select pg_temp.put('r2b', public.sync_link_auto(pg_temp.get('co')::uuid, 'pc-principal')::text);
+select pg_temp.check(pg_temp.get('r2b')::jsonb->>'code' = 'ya_hay_principal' and pg_temp.get('r2b')::jsonb->>'nombre' = 'PC-PRINCIPAL',
+  'Si ya hay una computadora activa con el mismo nombre, se avisa y no se reemplaza sin pedirlo');
+select pg_temp.put('r3', public.sync_link_auto(pg_temp.get('co')::uuid, 'PC-PRINCIPAL', true)::text);
+select pg_temp.check((pg_temp.get('r3')::jsonb->>'ok')::boolean and (pg_temp.get('r3')::jsonb->>'numero')::int = 3
   and (pg_temp.get('r3')::jsonb->>'id_base')::bigint <> (pg_temp.get('r1')::jsonb->>'id_base')::bigint,
-  'Con reemplazo expreso, la nueva principal queda vinculada con su propio rango de números');
+  'Con reemplazo expreso (misma computadora reinstalada) queda vinculada con número y rango nuevos');
 reset role;
-select pg_temp.check((select count(*) from app.sync_nodes where company_id = pg_temp.get('co')::uuid and status = 'activo') = 1
-  and (select status from app.sync_nodes where id = (pg_temp.get('r1')::jsonb->>'node_id')::uuid) = 'revocado',
-  'La principal anterior queda revocada');
+select pg_temp.check((select count(*) from app.sync_nodes where company_id = pg_temp.get('co')::uuid and status = 'activo') = 2
+  and (select status from app.sync_nodes where id = (pg_temp.get('r1')::jsonb->>'node_id')::uuid) = 'revocado'
+  and (select status from app.sync_nodes where id = (pg_temp.get('r2')::jsonb->>'node_id')::uuid) = 'activo',
+  'Solo la configuración anterior de esa computadora queda revocada; las demás siguen');
 select pg_temp.check(exists (select 1 from public.audit_logs where company_id = pg_temp.get('co')::uuid
-   and action = 'servidor_local_revocado' and data->>'motivo' like 'reemplazado por%'), 'El reemplazo queda en la bitácora');
+   and action = 'servidor_local_revocado' and data->>'motivo' like 'reemplazado%'), 'El reemplazo queda en la bitácora');
 set role anon;
 select pg_temp.login(null);
 do $$ begin

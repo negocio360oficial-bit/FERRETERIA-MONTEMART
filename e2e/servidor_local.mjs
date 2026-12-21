@@ -194,7 +194,7 @@ try {
     await waitOk(page.getByText(/Venta registrada|Cambio/i).first().waitFor({ timeout: 15000 }), 'Sin internet: se cobra una venta')
     await page.waitForTimeout(1000)
     const newNum = localSql("select max(number) from public.sales")
-    ok(newNum > lastNum, `La numeración continúa después de la de la nube (${lastNum} → ${newNum})`)
+    ok(newNum.startsWith('TA1-') && newNum !== lastNum, `La computadora usa su propia serie, sin chocar con la de la nube (${lastNum} → ${newNum})`)
     ok(Number(localSql("select quantity from public.inventory_stock where product_id = (select id from public.products where code = 'MART')")) === before - 1, 'La venta descontó el inventario')
 
     // Reglas del servidor siguen activas sin internet: no se vende sin existencia.

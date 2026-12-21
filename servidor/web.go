@@ -94,7 +94,7 @@ func (s *servidor) app(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		cfg, _ := json.Marshal(map[string]any{
-			"anonKey": anonKey(s.auth.secret), "empresa": c.EmpresaNombre, "nodo": c.NodoNombre,
+			"anonKey": anonKey(s.auth.secret), "empresa": c.EmpresaNombre, "nodo": c.NodoNombre, "nodoId": c.NodoID,
 		})
 		inject := `<script>window.__MONTEMART_SERVIDOR__=Object.assign(` + string(cfg) + `,{url:location.origin})</script>`
 		page := strings.Replace(string(b), "<head>", "<head>"+inject, 1)

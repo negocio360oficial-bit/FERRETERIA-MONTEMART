@@ -25,8 +25,8 @@ const panelHTML = `<!doctype html>
 <div class="card" id="primera" hidden>
  <h2 style="font-size:18px;margin-top:0">Primera configuración</h2>
  <p>Entre con el <b>usuario y la contraseña</b> de la dueña o de un administrador (los mismos del sistema en línea).
- Esta computadora quedará como la <b>principal</b> de la tienda: se copian los datos de la empresa y desde entonces
- se puede vender sin internet. Solo esta primera vez se necesita internet.</p>
+ Se copian los datos de la empresa a esta computadora y desde entonces se puede trabajar sin internet. Si la tienda
+ ya tiene otras computadoras configuradas, esta se suma con su propia numeración. Solo esta primera vez se necesita internet.</p>
  <form id="form-primera" autocomplete="off">
   <label>Usuario o correo<input id="usuario" class="campo" autocomplete="username"></label>
   <label>Contraseña<input id="password" class="campo" type="password" autocomplete="current-password"></label>
@@ -35,9 +35,9 @@ const panelHTML = `<!doctype html>
  </form>
  <div id="reemplazo" hidden>
   <p class="warn" id="reemplazo-msg"></p>
-  <p>Si esta computadora va a ser la nueva principal (por ejemplo porque la anterior se dañó), la anterior dejará de
-  sincronizar con la nube. Lo que la anterior no haya enviado a la nube no pasará a esta.</p>
-  <button id="reemplazar" type="button">Usar esta computadora como la principal</button>
+  <p>Si es esta misma computadora (reinstalada o con los datos borrados), reemplácela: la configuración anterior deja de
+  sincronizar con la nube y sus cajas quedan libres. Lo que no se haya enviado a la nube no pasará a esta.</p>
+  <button id="reemplazar" type="button">Reemplazar: es esta misma computadora</button>
   <button id="cancelar" type="button" style="background:#667">Cancelar</button>
  </div>
  <p id="msg"></p>

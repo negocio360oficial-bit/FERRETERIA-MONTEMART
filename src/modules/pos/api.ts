@@ -159,10 +159,10 @@ export const useMySession = (companyId: string, userId: string | undefined) => u
   queryKey: ['my_session', companyId, userId],
   enabled: !!userId,
   queryFn: async () => {
-    const { data, error } = await supabase.from('cash_sessions').select('*, registers(code,name)')
-      .eq('company_id', companyId).eq('user_id', userId!).eq('status', 'abierto').maybeSingle()
+    // El turno abierto del usuario en ESTA computadora (con varias computadoras, cada una usa el de sus cajas).
+    const { data, error } = await supabase.rpc('my_cash_session', { p_company: companyId })
     if (error) throw error
-    return data as CashSession | null
+    return (data ?? null) as CashSession | null
   },
 })
 

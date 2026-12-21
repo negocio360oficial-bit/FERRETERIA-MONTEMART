@@ -68,6 +68,9 @@ type primera struct {
 
 func newPrimera(cop *copiador, alListo func()) *primera {
 	nombre, _ := os.Hostname()
+	if v := os.Getenv("MONTEMART_NOMBRE_EQUIPO"); v != "" { // solo para pruebas (varias en la misma máquina)
+		nombre = v
+	}
 	nombre = strings.TrimSpace(nombre)
 	if len(nombre) < 2 {
 		nombre = "Computadora principal"

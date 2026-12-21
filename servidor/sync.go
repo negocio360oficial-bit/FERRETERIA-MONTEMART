@@ -97,6 +97,9 @@ func (s *sincronizador) anotar(ctx context.Context, err error) {
 func (s *sincronizador) ciclo(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
+	if err := s.identidad(ctx); err != nil {
+		return err
+	}
 	if err := s.recuperar(ctx); err != nil {
 		return err
 	}
@@ -116,6 +119,29 @@ func (s *sincronizador) ciclo(ctx context.Context) error {
 	_, _ = s.cop.pool.Exec(ctx, `delete from app.sync_changes
 	   where id <= (select push_cursor from local_srv.sync_estado) and capturado < now() - interval '7 days'`)
 	return nil
+}
+
+// identidad: la computadora guarda su número (serie propia). Las vinculadas antes de
+// la versión con varias computadoras lo piden una vez a la nube; mientras no lo
+// tengan siguen con la serie de siempre.
+func (s *sincronizador) identidad(ctx context.Context) error {
+	c := s.cop.cfg.get()
+	if c.Numero == 0 {
+		var st struct {
+			Numero int `json:"numero"`
+		}
+		if err := s.cop.cloudRPC(ctx, "sync_node_status", map[string]any{"p_token": c.TokenNodo}, &st); err != nil {
+			return err
+		}
+		if st.Numero > 0 {
+			if err := s.cop.cfg.update(func(k *Config) { k.Numero = st.Numero }); err != nil {
+				return err
+			}
+			log.Printf("Esta computadora es la número %d de la empresa (serie propia de documentos y turnos)", st.Numero)
+			c = s.cop.cfg.get()
+		}
+	}
+	return escribirIdentidad(ctx, s.cop.pool, c.Numero, c)
 }
 
 // recuperar se ejecuta una vez después de restaurar un respaldo:

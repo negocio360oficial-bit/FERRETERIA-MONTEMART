@@ -420,8 +420,29 @@ recalcula con los movimientos (que sí se copian, nunca se pisan y no dependen d
   vendido. Los lotes pueden quedar negativos (se quitó `product_lots_qty_available_check`).
 - `app.sync_recalc_empresa(empresa)` recalcula todo (devuelve 1 si algo cambió). Antes de la migración se comprobó con
   todos los datos de las pruebas y con producción que cada saldo guardado es igual a su fórmula.
-- Pendiente (etapas siguientes): varias computadoras activas a la vez con serie propia, costo promedio, crédito repartido
+- Pendiente (etapas siguientes): costo promedio, crédito repartido
   entre cajas, precios solo desde administración, avisos visibles en la aplicación.
+
+### 11.1c Varias computadoras activas a la vez (etapa 2)
+
+Migración `20261228000001_sync_varias_computadoras.sql`, pruebas `21_…` y `23_sync_varias_computadoras.sql`, y de punta a
+punta `e2e/varias_computadoras.sh` (dos servidores de la tienda + nube simulada; mismas variables que `servidor_local.sh`).
+
+- Cada computadora vinculada tiene un **número** en su empresa (`app.sync_nodes.numero`), que guarda en `app.sync_local`
+  (en la nube esa tabla está vacía y todo sigue como antes). Vincular con usuario y contraseña **agrega** la computadora;
+  solo pregunta si ya hay una activa con el mismo nombre (la misma reinstalada: «Reemplazar»).
+- **Numeración propia**: en la computadora N la serie «A» pasa a «A<N>» (TA1-000001, TA2-000001…; se crea sola copiando
+  prefijo, relleno y si es fiscal) y los turnos van de N×10000+1. Nunca chocan aunque trabajen sin conexión.
+  Ojo: las series fiscales también se separan por computadora (consultar la autorización de la DGI por punto de venta).
+- **Turnos**: cada turno guarda su computadora (`cash_sessions.sync_node_id`) y solo se trabaja allí
+  (`app.turno_de_aqui`, usado por todas las RPC de caja y por `my_cash_session`). Cada caja queda asignada a la
+  computadora de su primer turno; en otra no se abre. Si dos la abren a la vez sin conexión, queda la del turno abierto
+  más antiguo (se recalcula igual en todas) y el aviso `caja_duplicada`; un cajero con turnos en dos computadoras da
+  `turno_duplicado`. Revocar o reemplazar una computadora libera sus cajas.
+- **Misma fila cambiada en dos computadoras**: gana la última que llegó a la nube, en todas: `sync_pull` entrega a cada
+  computadora solo la versión más reciente de cada fila (si la última es suya, se queda con la suya).
+- Pendiente: códigos repetidos creados sin conexión (productos/clientes), costo promedio, estados de cotizaciones y
+  apartados, crédito repartido entre cajas, precios solo desde administración, avisos visibles en la aplicación.
 
 ### 11.2 Respaldos, restauración y actualización automática (etapa 3)
 

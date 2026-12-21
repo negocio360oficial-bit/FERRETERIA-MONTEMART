@@ -35,6 +35,8 @@ type Config struct {
 	CopiaInicial  string `json:"copia_inicial,omitempty"`
 	// Rango propio de identificadores numéricos (lo asigna la nube al vincular).
 	IDBase int64 `json:"id_base,omitempty"`
+	// Número de esta computadora dentro de la empresa (1, 2, 3…): serie propia de documentos y turnos.
+	Numero int `json:"numero,omitempty"`
 	// Carpeta adicional para copiar los respaldos (por ejemplo una memoria USB).
 	CopiaExterna string `json:"copia_externa,omitempty"`
 }
