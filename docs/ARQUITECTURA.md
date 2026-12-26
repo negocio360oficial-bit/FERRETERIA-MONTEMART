@@ -591,3 +591,26 @@ Migración `20261229000001_sync_codigos_repetidos_y_avisos.sql`, prueba `24_sync
   principal (`montemart-lanzador -buscar`); una caja por la dirección de red sigue cobrando con la principal apagada
   y la venta llega sola al volver. `nube_proxy.cjs` simula `/auth/v1/token` (contraseña verificada con
   `crypt`, JWT firmado con el secreto local de la prueba).
+
+## 12. Copia local dentro del programa, sin servidor (versión 4, en construcción)
+
+Sustituye al servidor de la tienda (§11) por algo más simple: **Supabase es la base madre** y cada computadora lleva, dentro del programa, una copia de la base de la empresa para seguir trabajando cuando se va el internet. No hay PostgreSQL instalado, ni servicio, ni computadora principal.
+
+- **Motor:** PGlite (PostgreSQL compilado a WebAssembly) dentro del navegador o programa. En el programa los datos se guardan en el almacenamiento del navegador (`idb://…`). El esquema es el mismo de la nube: `servidor/sql/base` (lo que en la nube da Supabase), todas las migraciones de `supabase/migrations` (cada una una sola vez) y `servidor/sql/post` (funciones internas de la copia). Ver `src/modules/local/esquema.ts`.
+- **Sincronización:** `src/modules/local/motor.ts` usa el mismo mecanismo que el servidor de la tienda (§11.1–11.1d):
+  - vincula con `sync_link_auto`, con la sesión de la dueña o de un administrador;
+  - copia con `sync_start` y `sync_export`;
+  - recibe con `sync_pull` (aplicado con `local_srv.sync_aplicar_nube`) y envía con `sync_push`.
+  
+  Cada computadora tiene su número, su serie de documentos y su bloque de turnos. Las reglas contra descuadres (saldos por movimientos, códigos repetidos, avisos) son las mismas.
+- **Operaciones:** `MotorLocal.rpc(usuario, función, args)` ejecuta la misma función de la nube como ese usuario (rol `authenticated`, `auth.uid()`, RLS y permisos iguales). La bitácora sigue siendo inmutable.
+- **Usuarios sin contraseña:** la copia guarda los usuarios **sin** `encrypted_password`. El inicio de sesión sin internet usará solo la contraseña de quien ya entró en esa computadora (etapa 2).
+- **Prueba:** `bash e2e/motor_local.sh` (mismas variables que `test:e2e`). Dos copias contra la nube simulada:
+  - se vinculan y copian;
+  - venden con y sin internet;
+  - cambian datos en los dos lados;
+  - deben quedar idénticas a la nube y conservar los datos al cerrar y abrir.
+- **Etapas pendientes:**
+  - (2) la app usa la copia cuando no hay internet (capa de datos y entrada sin internet);
+  - (3) programa de Windows liviano y retiro del servidor de la tienda;
+  - (4) pruebas completas.

@@ -14,6 +14,7 @@
     "check:build": "tsc -b && vite build --outDir dist-check --emptyOutDir"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@supabase/supabase-js": "^2.120.0",
     "@tanstack/react-query": "^5.108.6",
     "lucide-react": "^1.88.0",
