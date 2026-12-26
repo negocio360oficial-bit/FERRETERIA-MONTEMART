@@ -21,6 +21,28 @@ async function guardarCopia() {
 }
 const copiaActiva = async () => !!(await (await caches.open(CACHE_COPIA)).match(MARCA_COPIA))
 
+// Fotos de productos (Supabase Storage, otra dirección): en las computadoras con copia local se
+// guardan para verlas sin internet. Cada foto nueva tiene un nombre nuevo, así que la guardada
+// nunca queda vieja. La app manda la lista completa (GUARDAR_FOTOS): se bajan las que faltan y
+// se borran las que ya no usa ningún producto.
+const CACHE_FOTOS = 'montemart-copia-fotos'
+const RUTA_FOTOS = '/storage/v1/object/public/product-images/'
+async function bajarFoto(c, url) {
+  const res = await fetch(url, { mode: 'cors', credentials: 'omit' })
+  if (res.ok) await c.put(url, res.clone())
+  return res
+}
+async function guardarFotos(urls) {
+  const c = await caches.open(CACHE_FOTOS)
+  const quedan = new Set(urls)
+  for (const r of await c.keys()) if (!quedan.has(r.url)) await c.delete(r)
+  const faltan = []
+  for (const u of urls) if (!(await c.match(u))) faltan.push(u)
+  // De a 4 a la vez, para no saturar el internet de la tienda.
+  const trabajar = async () => { for (let u = faltan.shift(); u; u = faltan.shift()) await bajarFoto(c, u).catch(() => undefined) }
+  await Promise.all([trabajar(), trabajar(), trabajar(), trabajar()])
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     await (await caches.open(CACHE)).addAll(FILES)
@@ -30,7 +52,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('montemart-') && k !== CACHE && k !== CACHE_COPIA) await caches.delete(k)
+    for (const k of await caches.keys()) if (k.startsWith('montemart-') && k !== CACHE && k !== CACHE_COPIA && k !== CACHE_FOTOS) await caches.delete(k)
     await self.clients.claim()
   })())
 })
@@ -39,6 +61,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data === 'APLICAR_ACTUALIZACION') self.skipWaiting()
   // La app avisa que esta computadora trabaja sin internet: se guardan los archivos de la copia.
+  if (event.data?.tipo === 'GUARDAR_FOTOS' && Array.isArray(event.data.urls)) {
+    const urls = event.data.urls.filter((u) => typeof u === 'string' && new URL(u).pathname.startsWith(RUTA_FOTOS))
+    event.waitUntil(copiaActiva().then((si) => (si ? guardarFotos(urls) : undefined)))
+  }
   if (event.data === 'GUARDAR_COPIA_LOCAL') {
     event.waitUntil((async () => {
       await (await caches.open(CACHE_COPIA)).put(MARCA_COPIA, new Response('1'))
@@ -51,7 +77,17 @@ self.addEventListener('fetch', (event) => {
   const req = event.request
   if (req.method !== 'GET') return
   const url = new URL(req.url)
-  if (url.origin !== self.location.origin) return
+  if (url.origin !== self.location.origin) {
+    if (!url.pathname.startsWith(RUTA_FOTOS)) return
+    event.respondWith((async () => {
+      const c = await caches.open(CACHE_FOTOS)
+      const hit = await c.match(req.url)
+      if (hit) return hit
+      if (!(await copiaActiva())) return fetch(req)
+      return bajarFoto(c, req.url).catch(() => Response.error())
+    })())
+    return
+  }
   if (url.pathname.includes('/descargas/')) return // instalador de Windows: directo de internet
   // Páginas: primero internet (para ver cambios); sin internet, la copia guardada.
   if (req.mode === 'navigate') {

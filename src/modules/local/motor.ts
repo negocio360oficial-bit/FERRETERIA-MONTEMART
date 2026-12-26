@@ -32,6 +32,7 @@ export type EstadoLocal = {
   copia_inicial: string | null
   empresa_id: string | null
   numero: number | null
+  nodo_id: string | null
   ultimo_ok: string | null
   ultimo_intento: string | null
   error: string | null
@@ -267,6 +268,12 @@ export class MotorLocal {
     }
   }
 
+  /** Fotos que usan los productos de la copia (para guardarlas y verlas sin internet). */
+  async rutasFotos(): Promise<string[]> {
+    const r = await this.db.query<{ p: string }>(`select distinct image_url as p from public.products where coalesce(image_url, '') <> ''`)
+    return r.rows.map((x) => x.p)
+  }
+
   async estado(): Promise<EstadoLocal> {
     const c = await this.config()
     const r = (await this.db.query<{ ok: string | null; intento: string | null; error: string | null; pend: number; conf: number; err: number }>(`
@@ -274,7 +281,7 @@ export class MotorLocal {
              (select count(*)::int from local_srv.sync_conflictos) as conf, (select count(*)::int from local_srv.sync_errores) as err
         from local_srv.sync_estado e`)).rows[0]
     return {
-      vinculada: !!c.token, copia_inicial: c.copia_inicial ?? null, empresa_id: c.empresa_id ?? null, numero: c.numero ?? null,
+      vinculada: !!c.token, copia_inicial: c.copia_inicial ?? null, empresa_id: c.empresa_id ?? null, numero: c.numero ?? null, nodo_id: c.nodo_id ?? null,
       ultimo_ok: r.ok, ultimo_intento: r.intento, error: r.error, pendientes: r.pend, conflictos: r.conf, errores: r.err,
     }
   }

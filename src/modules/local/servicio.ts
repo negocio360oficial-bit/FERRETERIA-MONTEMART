@@ -18,6 +18,8 @@ let estado: EstadoCopia = { activa: false, abriendo: false, lista: false, error:
 const oyentes = new Set<() => void>()
 let pronto: ReturnType<typeof setTimeout> | null = null
 let activando = false
+let fotosGuardadas = 0
+const FOTOS_CADA_MS = 20 * 60_000
 
 function poner(e: Partial<EstadoCopia>) {
   estado = { ...estado, ...e }
@@ -43,8 +45,11 @@ export async function pendientes(): Promise<number> {
   return estado.local?.copia_inicial ? estado.local.pendientes : 0
 }
 
+const CLAVE_BORRAR = 'montemart.copia_local_borrar'
+
 export function configurarCopia(url: string, clave: string) {
   config = { url, clave }
+  if (typeof localStorage !== 'undefined' && localStorage.getItem(CLAVE_BORRAR) && activacion() == null) void borrarCopia()
   estado = { ...estado, activa: activacion() != null }
   if (estado.activa) void obtenerServidor().catch(() => undefined)
 }
@@ -98,9 +103,48 @@ export async function sincronizarYa() {
   const ciclo = async () => {
     try { await srv.motor.sincronizar() } catch (e) { if (!(e instanceof SinNube)) console.warn('Sincronización:', (e as Error).message) }
     await refrescar(srv)
+    if (estado.local?.copia_inicial && !estado.local.error) void guardarFotos(srv).catch(() => undefined)
   }
   if (typeof navigator !== 'undefined' && navigator.locks) await navigator.locks.request('montemart-sincronizar', { ifAvailable: true }, async (l) => { if (l) await ciclo() })
   else await ciclo()
+}
+
+/** Cada 20 minutos (con internet) pide al trabajador de servicio guardar las fotos de los productos. */
+async function guardarFotos(srv: ServidorLocal, ya = false) {
+  if (!config || (!ya && Date.now() - fotosGuardadas < FOTOS_CADA_MS)) return
+  const sw = (await navigator.serviceWorker?.ready.catch(() => null))?.active
+  if (!sw) return
+  fotosGuardadas = Date.now()
+  const base = `${config.url.replace(/\/$/, '')}/storage/v1/object/public/product-images/`
+  sw.postMessage({ tipo: 'GUARDAR_FOTOS', urls: (await srv.motor.rutasFotos()).map((p) => base + p) })
+}
+
+/** Borra la base local, sus archivos y fotos (después de desactivar; la página ya no la tiene abierta). */
+async function borrarCopia() {
+  try {
+    for (const d of (await indexedDB.databases?.()) ?? []) if (d.name?.includes('montemart-copia')) indexedDB.deleteDatabase(d.name)
+    for (const k of ['montemart-copia-archivos', 'montemart-copia-fotos']) await caches.delete(k)
+    localStorage.removeItem(CLAVE_BORRAR)
+  } catch (e) {
+    console.warn('No se pudo borrar la copia local:', (e as Error).message)
+  }
+}
+
+/**
+ * Deja de trabajar sin internet en esta computadora: solo con internet y sin nada por enviar.
+ * La nube la revoca (con el permiso de quien lo pide) y luego se borra la copia, con las huellas
+ * de contraseñas que guardaba.
+ */
+export async function desactivarCopia(revocar: (nodo: string) => Promise<void>) {
+  const srv = await obtenerServidor()
+  await sincronizarYa()
+  const st = await srv.motor.estado()
+  if (!isOnline()) throw new Error('Para desactivarlo hace falta internet')
+  if (st.pendientes > 0) throw new Error(`Esta computadora todavía tiene ${st.pendientes} operaciones por enviar a la nube. Espere a que se envíen.`)
+  if (st.nodo_id) await revocar(st.nodo_id)
+  localStorage.setItem(CLAVE_BORRAR, '1')
+  localStorage.removeItem(CLAVE)
+  location.reload()
 }
 
 /**

@@ -1,6 +1,6 @@
 // Ver e2e/programa_sin_internet.sh. El sistema compilado en Chromium, con la copia local.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -72,6 +72,11 @@ const precioNube = () => nubeSql("select pp.price from public.product_prices pp 
 
 try {
   const ventas0 = ventasNube(), stock0 = stockNube()
+  // Foto del martillo en el «Storage» de la nube simulada (PNG de 2×2).
+  const foto = `${nubeSql("select company_id from public.products where code = 'MART'")}/${mart()}-foto.png`
+  mkdirSync(join(process.env.E2E_OUT, 'nube_storage', foto.split('/')[0]), { recursive: true })
+  writeFileSync(join(process.env.E2E_OUT, 'nube_storage', foto), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64'))
+  nubeSql(`update public.products set image_url = '${foto}' where code = 'MART'`)
   // ------------------------------------------------ con internet: la dueña activa la copia en esta computadora
   {
     const { ctx, page } = await abrirPrograma()
@@ -108,6 +113,8 @@ try {
     ok(await hasta(async () => (await pendientes(page)) === 0, 60000), 'La copia queda al día')
     const archivos = await hasta(() => page.evaluate(async () => (await (await caches.open('montemart-copia-archivos')).keys()).length > 20), 60000)
     ok(archivos, 'El programa guardó los archivos de la base para abrir sin internet')
+    ok(await hasta(() => page.evaluate(async () => (await (await caches.open('montemart-copia-fotos')).keys()).some((r) => r.url.endsWith('-foto.png'))), 60000),
+      'El programa guardó las fotos de los productos para verlas sin internet')
     await esperar(16000) // un ciclo de sincronización más: recibe la venta hecha en la nube
     await ctx.close()
   }
@@ -137,6 +144,8 @@ try {
     await page.goto(APP + `#/productos/${mart()}`)
     const precio = page.getByLabel(/^1\. /)
     await precio.waitFor({ timeout: 20000 })
+    const img = page.getByAltText('Imagen del producto')
+    ok(await hasta(() => img.evaluate((e) => e.complete && e.naturalWidth === 2).catch(() => false), 15000), 'Sin internet se ve la foto del producto')
     await precio.fill('130')
     await page.getByRole('button', { name: 'Guardar' }).click()
     await waitOk(page.getByText(/guardad|actualizad/i).first().waitFor({ timeout: 15000 }), 'Sin internet la dueña cambia el precio del martillo')
@@ -155,6 +164,18 @@ try {
       try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).iss ?? 'nube' } catch { return 'ninguno' }
     })
     ok(await hasta(async () => (await emisor()) === 'nube', 30000), 'Con internet, la sesión iniciada sin internet se cambia por una de la nube')
+
+    // ------------------------------------------------ la dueña la desactiva (todo ya está en la nube)
+    await page.goto(APP + '#/configuracion')
+    await page.getByRole('button', { name: 'Desactivar en esta computadora' }).click()
+    await page.getByRole('button', { name: 'Desactivar', exact: true }).click()
+    ok(await hasta(() => nubeSql("select count(*) from app.sync_nodes where tipo = 'programa' and status = 'activo'") === '0', 30000), 'Al desactivarla, la nube la revoca')
+    await page.waitForLoadState('load')
+    ok(await hasta(() => page.evaluate(async () => !localStorage.getItem('montemart.copia_local_borrar')
+      && !(await indexedDB.databases()).some((d) => d.name?.includes('montemart-copia'))
+      && !(await caches.has('montemart-copia-fotos'))).catch(() => false), 30000), 'Se borra la copia de esta computadora (datos, fotos y contraseñas guardadas)')
+    await page.getByText('Trabajar sin internet en esta computadora', { exact: true }).waitFor({ timeout: 20000 })
+    ok(await page.getByRole('button', { name: /^Activar/ }).count() > 0, 'Se puede volver a activar')
     await ctx.close()
   }
 } catch (e) {

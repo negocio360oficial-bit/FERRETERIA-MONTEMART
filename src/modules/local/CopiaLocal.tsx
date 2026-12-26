@@ -5,14 +5,15 @@ import { Link } from 'react-router-dom'
 import { CloudOff, HardDrive, RefreshCw } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
 import { useActiveCompany, useCompany } from '@/context/CompanyProvider'
-import { Button, Card, ErrorBox, Field, Input, useToast } from '@/components/ui'
+import { Button, Card, ErrorBox, Field, Input, useConfirm, useToast } from '@/components/ui'
 import { friendlyError } from '@/lib/errors'
 import { formatDateTime } from '@/lib/money'
 import { isolatedClient, revokeSession, supabase } from '@/lib/supabase'
 import { useOnline } from '@/modules/offline/connectivity'
 import { isProgramaLiviano } from '@/lib/desktop'
 import { LIMITE_DIAS_SIN_INTERNET } from './sesiones'
-import { activacion, activarCopia, sincronizarYa, useCopiaLocal } from './servicio'
+import { activacion, activarCopia, desactivarCopia, sincronizarYa, useCopiaLocal } from './servicio'
+import { rpc } from '@/modules/pos/api'
 
 const dias = (desde: string | null | undefined) => (desde ? (Date.now() - new Date(desde).getTime()) / 86_400_000 : 0)
 
@@ -27,6 +28,8 @@ export function CopiaLocalCard({ className }: { className?: string }) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const [quitando, setQuitando] = useState(false)
+  const confirmar = useConfirm()
   const st = copia.local
 
   async function activar(e: FormEvent) {
@@ -99,6 +102,25 @@ export function CopiaLocalCard({ className }: { className?: string }) {
         Sin internet pueden entrar los usuarios que ya entraron antes en esta computadora, hasta {LIMITE_DIAS_SIN_INTERNET} días
         sin conectarse. No borre los datos del navegador de esta computadora: ahí está la copia.
       </p>
+      {can('empresa.editar') && (
+        <div className="mt-3 border-t border-slate-100 pt-3">
+          <Button variant="ghost" loading={quitando} disabled={!online || !copia.lista || (st?.pendientes ?? 1) > 0}
+            title={st && st.pendientes > 0 ? 'Primero deben enviarse las operaciones pendientes' : undefined}
+            onClick={async () => {
+              if (!(await confirmar({ title: 'Dejar de trabajar sin internet', danger: true, confirmText: 'Desactivar',
+                message: 'Esta computadora dejará de guardar la copia y ya no se podrá usar sin internet. Todo lo que hizo ya está en la nube. ¿Desactivar?' }))) return
+              setQuitando(true)
+              try {
+                await desactivarCopia(async (nodo) => { await rpc('sync_node_revoke', { p_node: nodo }) })
+              } catch (e) {
+                toast.error(friendlyError(e))
+                setQuitando(false)
+              }
+            }}>
+            Desactivar en esta computadora
+          </Button>
+        </div>
+      )}
     </Card>
   )
 }
