@@ -2,6 +2,7 @@
 // internet. Las actualizaciones se aplican cuando el usuario lo acepta, para no
 // recargar la pantalla a mitad de una venta.
 import { useSyncExternalStore } from 'react'
+import { servidorLocal } from '@/lib/servidor'
 
 let waiting: ServiceWorker | null = null
 const listeners = new Set<() => void>()
@@ -9,7 +10,7 @@ const emit = () => listeners.forEach((l) => l())
 
 export function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return
-  if (location.protocol !== 'https:' && location.hostname !== 'localhost') return
+  if (!window.isSecureContext || servidorLocal) return // https (o esta misma computadora); el servidor de la tienda no lo usa
   void navigator.serviceWorker.register('./sw.js').then((reg) => {
     const track = (w: ServiceWorker | null) => {
       if (!w) return
@@ -24,8 +25,11 @@ export function registerServiceWorker() {
     setInterval(() => { if (navigator.onLine) void reg.update().catch(() => undefined) }, 30 * 60_000)
   }).catch(() => undefined)
   let reloading = false
+  // Solo al aplicar una actualización: la primera vez que se instala no hace falta recargar
+  // (y recargar podría cortar lo que se está haciendo, p. ej. activar la copia local).
+  const habia = !!navigator.serviceWorker.controller
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading) return
+    if (reloading || !habia) return
     reloading = true
     location.reload()
   })

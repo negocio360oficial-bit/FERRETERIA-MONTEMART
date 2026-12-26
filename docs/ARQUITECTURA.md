@@ -594,23 +594,23 @@ Migración `20261229000001_sync_codigos_repetidos_y_avisos.sql`, prueba `24_sync
 
 ## 12. Copia local dentro del programa, sin servidor (versión 4, en construcción)
 
-Sustituye al servidor de la tienda (§11) por algo más simple: **Supabase es la base madre** y cada computadora lleva, dentro del programa, una copia de la base de la empresa para seguir trabajando cuando se va el internet. No hay PostgreSQL instalado, ni servicio, ni computadora principal.
+Sustituye al servidor de la tienda (§11) por algo más simple: **Supabase es la base madre** y cada computadora lleva, dentro del programa, una copia de la base de la empresa para seguir trabajando cuando se va el internet. No hay PostgreSQL instalado, ni servicio, ni computadora principal. Con internet se trabaja en la nube como siempre (celulares incluidos).
 
-- **Motor:** PGlite (PostgreSQL compilado a WebAssembly) dentro del navegador o programa. En el programa los datos se guardan en el almacenamiento del navegador (`idb://…`). El esquema es el mismo de la nube: `servidor/sql/base` (lo que en la nube da Supabase), todas las migraciones de `supabase/migrations` (cada una una sola vez) y `servidor/sql/post` (funciones internas de la copia). Ver `src/modules/local/esquema.ts`.
-- **Sincronización:** `src/modules/local/motor.ts` usa el mismo mecanismo que el servidor de la tienda (§11.1–11.1d):
-  - vincula con `sync_link_auto`, con la sesión de la dueña o de un administrador;
-  - copia con `sync_start` y `sync_export`;
-  - recibe con `sync_pull` (aplicado con `local_srv.sync_aplicar_nube`) y envía con `sync_push`.
-  
-  Cada computadora tiene su número, su serie de documentos y su bloque de turnos. Las reglas contra descuadres (saldos por movimientos, códigos repetidos, avisos) son las mismas.
-- **Operaciones:** `MotorLocal.rpc(usuario, función, args)` ejecuta la misma función de la nube como ese usuario (rol `authenticated`, `auth.uid()`, RLS y permisos iguales). La bitácora sigue siendo inmutable.
-- **Usuarios sin contraseña:** la copia guarda los usuarios **sin** `encrypted_password`. El inicio de sesión sin internet usará solo la contraseña de quien ya entró en esa computadora (etapa 2).
-- **Prueba:** `bash e2e/motor_local.sh` (mismas variables que `test:e2e`). Dos copias contra la nube simulada:
-  - se vinculan y copian;
-  - venden con y sin internet;
-  - cambian datos en los dos lados;
-  - deben quedar idénticas a la nube y conservar los datos al cerrar y abrir.
+- **Motor:** PGlite (PostgreSQL compilado a WebAssembly) en un hilo aparte (`src/modules/local/worker.ts`; con varias pestañas, una sola tiene la base). Los datos se guardan en IndexedDB (`idb://montemart-copia`, `relaxedDurability`: cada operación se escribe apenas termina, sin hacer esperar a la pantalla). El esquema es el mismo de la nube: `servidor/sql/base` (lo que en la nube da Supabase), todas las migraciones de `supabase/migrations` (cada una una sola vez) y `servidor/sql/post` (funciones internas de la copia). Ver `src/modules/local/esquema.ts`. Tras la copia inicial se hace `vacuum (freeze, analyze)`: sin eso cada consulta tardaba ~2 s escribiendo las marcas de las filas copiadas.
+- **Activación:** en Configuración, tarjeta «Trabajar sin internet en esta computadora» (solo `empresa.editar`): nombre de la computadora y contraseña. Vincula con `sync_link_programa` (nodo de tipo `programa`) y copia los datos. Marca en `localStorage` (`montemart.copia_local`, solo empresa/nombre/fecha); los datos están en la base local. Los archivos de PGlite (~16 MB) solo los guarda el trabajador de servicio en las computadoras activadas (caché `montemart-copia-archivos`, mensaje `GUARDAR_COPIA_LOCAL`).
+- **La nube sigue abierta:** `app.sync_store_guard` y `sync_store_status` solo cuentan los nodos de tipo `servidor` (versión 3). Un programa no bloquea nada en la nube.
+- **Sincronización:** `src/modules/local/motor.ts` usa el mismo mecanismo que el servidor de la tienda (§11.1–11.1d): copia con `sync_start`/`sync_export`, recibe con `sync_pull` (aplicado con `local_srv.sync_aplicar_nube`) y envía con `sync_push`, cada 15 s y al volver el internet (`src/modules/local/servicio.ts`; una pestaña a la vez con `navigator.locks`). Si la copia inicial se cortó, el siguiente ciclo la repite. Cada computadora tiene su número, su serie de documentos (TA1-…) y su bloque de turnos; las reglas contra descuadres (saldos por movimientos, códigos repetidos, avisos) son las mismas.
+- **Qué atiende a la app** (`src/modules/local/enrutador.ts`, el `fetch` del cliente de Supabase):
+  - sin copia activada: la nube, como siempre;
+  - sin internet: la copia;
+  - con internet pero con operaciones de esta computadora sin enviar (o con sesión iniciada sin internet): la copia, para no ver datos atrasados (se envían en segundos);
+  - si no, la nube. Si la red falla en una lectura, responde la copia; una escritura cortada no se repite sola.
+- **La copia responde como Supabase** (`src/modules/local/servidor.ts`): `rest/v1` (tablas con `postgrest.ts`, que emula selects con relaciones, filtros, orden, conteos, `single`, inserciones, actualizaciones y errores de PostgREST; y `rpc/`, que ejecuta la misma función de la nube como ese usuario, con rol `authenticated`, `auth.uid()`, RLS y permisos iguales) y `auth/v1` (entrada, renovación, usuario y salida). Fotos y funciones dan «necesita internet». La bitácora sigue siendo inmutable. Depuración: `localStorage['montemart.depurar_copia'] = '1'` muestra cada petición en la consola.
+- **Entrar sin internet** (`src/modules/local/sesiones.ts`): la copia guarda los usuarios **sin** `encrypted_password` (la nube no se los envía a los nodos `programa`). Al entrar con internet en esa computadora se guarda una huella de la contraseña (PBKDF2-SHA256, 210 000 iteraciones, sal propia) y el token de renovación de la nube. Sin internet solo entran esos usuarios, con tokens firmados por la computadora (`iss montemart-local`, 1 h) y hasta 7 días sin conectarse (`ultimo_ok`). Al volver el internet la sesión se cambia por una de la nube (`AuthProvider`); si la nube ya no la acepta (contraseña cambiada, usuario de baja), se cierra.
+- **Pantallas:** aviso arriba sin internet (y mientras se envía lo pendiente, y el límite de 7 días), estado en la barra de abajo para todos («Lista para trabajar sin internet» / «N por enviar a la nube»), y la tarjeta en Configuración con la última vez al día, lo pendiente y lo rechazado.
+- **Pruebas:**
+  - `bash e2e/motor_local.sh` (mismas variables que `test:e2e`): dos copias contra la nube simulada (vincular, copiar, vender con y sin internet, cambios en los dos lados, quedar idénticas); 23 consultas comparadas entre la nube y la copia con supabase-js; escrituras; entrar sin internet (contraseña equivocada, usuario desconocido, renovar, 8 días bloquea, sin claves tras un cambio de contraseña).
+  - `bash e2e/programa_sin_internet.sh`: el sistema compilado en Chromium (sitio y nube en direcciones distintas, como Pages y Supabase). La dueña activa la copia, se vende con internet, se corta el internet, se cierra y abre el programa, se entra sin internet, se vende y se cambia un precio; al volver el internet todo llega a la nube (venta con su número, inventario, precio) sin avisos de descuadre.
 - **Etapas pendientes:**
-  - (2) la app usa la copia cuando no hay internet (capa de datos y entrada sin internet);
-  - (3) programa de Windows liviano y retiro del servidor de la tienda;
-  - (4) pruebas completas.
+  - (3) programa de Windows liviano y retiro del servidor de la tienda en las computadoras actuales (antes, comprobar que no les quede nada por enviar);
+  - (4) pruebas completas y publicación (fotos de productos sin internet).

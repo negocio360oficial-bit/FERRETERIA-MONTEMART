@@ -13,6 +13,7 @@ import ResetPasswordPage from '@/modules/auth/ResetPasswordPage'
 import CreateCompanyPage from '@/modules/onboarding/CreateCompanyPage'
 import SistemaCerradoPage from '@/modules/auth/SistemaCerradoPage'
 import { OfflinePos } from '@/modules/offline/OfflinePos'
+import { activacion } from '@/modules/local/servicio'
 import { useOnline } from '@/modules/offline/connectivity'
 import { snapshotUsable } from '@/modules/offline/logic'
 import { useAutoSync, useSnapshot } from '@/modules/offline/sync'
@@ -94,11 +95,13 @@ function EmpresaNoCargada({ error, onRetry }: { error: unknown; onRetry: () => P
 function Private() {
   const { loading, companies, company, companiesReady, companiesError, refresh } = useCompany()
   const online = useOnline()
+  // Con la copia local activada, sin internet se sigue trabajando con todo el sistema.
+  const conDatos = online || activacion() != null
   const qc = useQueryClient()
   // Al volver la conexión se reintenta lo que falló (empresa, permisos…).
   useEffect(() => { if (online) void qc.refetchQueries({ predicate: (q) => q.state.status === 'error' }) }, [online, qc])
   // Sin conexión y sin los datos de la empresa: explicar qué hacer (no quedarse cargando).
-  if (!online && !company) return <SinInternetPantalla />
+  if (!conDatos && !company) return <SinInternetPantalla />
   if (loading) return <Spinner label="Cargando su empresa…" />
   // Solo se ofrece registrar una empresa si el servidor CONFIRMÓ que el usuario no tiene
   // ninguna; si la consulta falló o no terminó, se explica y se reintenta.
@@ -180,11 +183,12 @@ export default function App() {
   // turno abierto con copia vigente) y sale cuando el cajero lo decide, para no perder
   // la venta que está haciendo.
   const [offlineMode, setOfflineMode] = useState(false)
-  useEffect(() => { if (!online && snapshotUsable(snap)) setOfflineMode(true) }, [online, snap])
+  const copiaLocal = activacion() != null
+  useEffect(() => { if (!online && !copiaLocal && snapshotUsable(snap)) setOfflineMode(true) }, [online, snap, copiaLocal])
   // Empresa con servidor de la tienda: sin internet (o siempre, si se eligió en esta
   // computadora) la caja pasa a ese servidor, que funciona completo sin internet.
   const [quedarse, setQuedarse] = useState(quedarseEnNube)
-  const urlTienda = servidorLocal || quedarse ? null : urlServidor(leerTienda())
+  const urlTienda = servidorLocal || quedarse || copiaLocal ? null : urlServidor(leerTienda())
   if (!supabaseConfigured) {
     return (
       <div className="mx-auto mt-20 max-w-lg p-4">

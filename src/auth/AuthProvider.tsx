@@ -4,6 +4,9 @@ import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { useOnline } from '@/modules/offline/connectivity'
 import { deactivateSnapshot } from '@/modules/offline/storage'
+import { servidorLocal } from '@/lib/servidor'
+import { esTokenLocal } from '@/modules/local/sesiones'
+import { activacion } from '@/modules/local/servicio'
 
 type AuthState = {
   session: Session | null
@@ -59,6 +62,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!online || session || loading) return
     void supabase.auth.getSession().then(({ data }) => { if (data.session) setSession(data.session) })
   }, [online, session, loading])
+
+  // Sesión iniciada sin internet (la dio la copia de esta computadora): al volver el
+  // internet se cambia por una de la nube. Si la nube ya no la acepta (contraseña
+  // cambiada, usuario dado de baja…), se cierra y se pide entrar de nuevo.
+  useEffect(() => {
+    if (servidorLocal || !activacion() || !online || !session || !esTokenLocal(session.access_token)) return
+    void supabase.auth.refreshSession().then(({ error }) => { if (error) void supabase.auth.signOut({ scope: 'local' }) })
+  }, [online, session])
 
   const value = useMemo<AuthState>(
     () => ({

@@ -70,7 +70,7 @@ const sinClave = (fila: Record<string, unknown> | null) => (fila ? { ...fila, en
 
 export class MotorLocal {
   private cola: Promise<unknown> = Promise.resolve()
-  private retornaConjunto = new Map<string, boolean>()
+  private firmas = new Map<string, { conjunto: boolean; tipos: Map<string, string> }>()
 
   readonly db: PGliteInterface
   readonly nube: Nube
@@ -118,7 +118,7 @@ export class MotorLocal {
     return this.turno(async () => {
       const n = await this.operacionesSinEnviar()
       if (n > 0) throw new Error(`Esta computadora tiene ${n} operaciones que aún no están en la nube; no se puede volver a copiar`)
-      const v = await this.nube.rpc<Vinculo>('sync_link_auto', { p_company: empresa, p_name: nombre, p_reemplazar: reemplazar }, sesion)
+      const v = await this.nube.rpc<Vinculo>('sync_link_programa', { p_company: empresa, p_name: nombre, p_reemplazar: reemplazar }, sesion)
       if (!v.ok || !v.token) throw Object.assign(new Error(v.message || 'La nube no vinculó esta computadora'), { code: v.code })
       await this.guardar({ token: v.token, nodo_id: v.node_id, nodo_nombre: v.node_name, empresa_id: v.company_id, empresa_nombre: v.company_name, copia_inicial: undefined })
       await this.copiarAhora()
@@ -173,6 +173,9 @@ export class MotorLocal {
       await tx.query('update local_srv.sync_estado set pull_cursor = $1, push_cursor = 0, ultimo_ok = now(), ultimo_error = null', [start.cursor])
       await this.guardar({ copia_inicial: new Date().toISOString(), id_base: idBase, numero: start.numero }, tx)
     })
+    // Deja las filas recién copiadas «asentadas»: si no, cada consulta posterior las marca
+    // una por una y escribe de nuevo media base en el disco.
+    await this.db.exec('vacuum (freeze, analyze)')
     return total
   }
 
@@ -191,8 +194,10 @@ export class MotorLocal {
   sincronizar() {
     return this.turno(async () => {
       const c = await this.config()
-      if (!c.token || !c.copia_inicial) return
+      if (!c.token) return
       try {
+        // La copia inicial se cortó (se cerró el programa a medias, se fue el internet): se repite.
+        if (!c.copia_inicial) { await this.copiarAhora(); return }
         await this.identidadNube(c)
         await this.recibir(c.token)
         await this.enviar(c.token)
@@ -265,7 +270,7 @@ export class MotorLocal {
   async estado(): Promise<EstadoLocal> {
     const c = await this.config()
     const r = (await this.db.query<{ ok: string | null; intento: string | null; error: string | null; pend: number; conf: number; err: number }>(`
-      select e.ultimo_ok::text as ok, e.ultimo_intento::text as intento, e.ultimo_error as error, local_srv.operaciones_locales()::int as pend,
+      select to_json(e.ultimo_ok) #>> '{}' as ok, to_json(e.ultimo_intento) #>> '{}' as intento, e.ultimo_error as error, local_srv.operaciones_locales()::int as pend,
              (select count(*)::int from local_srv.sync_conflictos) as conf, (select count(*)::int from local_srv.sync_errores) as err
         from local_srv.sync_estado e`)).rows[0]
     return {
@@ -274,14 +279,31 @@ export class MotorLocal {
     }
   }
 
-  private async esConjunto(tx: Transaction, nombre: string) {
-    if (!this.retornaConjunto.has(nombre)) {
-      const r = await tx.query<{ s: boolean }>(`select bool_or(p.proretset) as s from pg_proc p
-        where p.pronamespace = 'public'::regnamespace and p.proname = $1`, [nombre])
-      if (r.rows[0]?.s == null) throw new ErrorLocal(`No existe la función ${nombre}`, 'PGRST202')
-      this.retornaConjunto.set(nombre, r.rows[0].s)
+  /** Elige la versión de la función según los nombres de los argumentos (como PostgREST) y da sus tipos. */
+  private async firma(tx: Transaction, nombre: string, claves: string[]) {
+    const clave = nombre + '(' + [...claves].sort().join(',') + ')'
+    const guardada = this.firmas.get(clave)
+    if (guardada) return guardada
+    const r = await tx.query<{ s: boolean; d: number; nombres: string[] | null; tipos: string[] }>(`
+      select p.proretset as s, p.pronargdefaults as d,
+             case when p.proargnames is not null then
+               (select array_agg(x.n order by x.o) from unnest(p.proargnames, coalesce(p.proargmodes, array_fill('i'::"char", array[cardinality(p.proargnames)])))
+                  with ordinality x(n, m, o) where x.m in ('i', 'b', 'v')) end as nombres,
+             array(select format_type(u.t, null) from unnest(p.proargtypes) with ordinality u(t, o) order by u.o) as tipos
+        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = $1`, [nombre])
+    const sirve = r.rows.filter((f) => {
+      const nombres = f.nombres ?? []
+      const obligatorios = nombres.slice(0, nombres.length - f.d)
+      return claves.every((k) => nombres.includes(k)) && obligatorios.every((k) => claves.includes(k))
+    }).sort((a, b) => (a.nombres?.length ?? 0) - (b.nombres?.length ?? 0))
+    if (!sirve.length) {
+      throw new ErrorLocal(`Could not find the function public.${nombre}(${[...claves].sort().join(', ')}) in the schema cache`, 'PGRST202')
     }
-    return this.retornaConjunto.get(nombre)!
+    const f = sirve[0]
+    const tipos = new Map((f.nombres ?? []).map((n, i) => [n, f.tipos[i]]))
+    const firma = { conjunto: f.s, tipos }
+    this.firmas.set(clave, firma)
+    return firma
   }
 
   /**
@@ -291,16 +313,19 @@ export class MotorLocal {
    */
   rpc<T = unknown>(usuario: UsuarioLocal | null, nombre: string, args: Record<string, unknown> = {}) {
     return this.turno(async () => {
-      const claves = Object.keys(args)
-      const valores = claves.map((k) => {
-        const v = args[k]
-        return v === null || v === undefined ? null : typeof v === 'object' ? JSON.stringify(v) : String(v)
-      })
+      const claves = Object.keys(args).filter((k) => args[k] !== undefined)
       try {
         return await this.db.transaction(async (tx) => {
-          const conjunto = await this.esConjunto(tx, nombre)
+          const { conjunto, tipos } = await this.firma(tx, nombre, claves)
+          const valores = claves.map((k) => {
+            const v = args[k], t = tipos.get(k)!
+            if (v === null) return null
+            if (t === 'jsonb' || t === 'json') return JSON.stringify(v)
+            if (t.endsWith('[]') && Array.isArray(v)) return v.map((x) => (x !== null && typeof x === 'object' ? JSON.stringify(x) : x))
+            return typeof v === 'object' ? JSON.stringify(v) : String(v)
+          })
           await this.comoUsuario(tx, usuario)
-          const llamada = `public.${ident(nombre)}(${claves.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')})`
+          const llamada = `public.${ident(nombre)}(${claves.map((k, i) => `${ident(k)} => $${i + 1}::${tipos.get(k)}`).join(', ')})`
           const r = await tx.query<{ r: string | null }>(`select to_jsonb(x)::text as r from ${llamada} x`, valores)
           const filas = r.rows.map((f) => (f.r == null ? null : JSON.parse(f.r)))
           // Una función escalar devuelve un objeto {nombre_funcion: valor}: se entrega el valor.
@@ -321,6 +346,14 @@ export class MotorLocal {
     await tx.query("select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true), set_config('request.jwt.claim.role', $3, true)",
       [JSON.stringify(claims), usuario?.id ?? '', claims.role])
     await tx.exec(`set local role ${usuario ? 'authenticated' : 'anon'}`)
+  }
+
+  /** Ejecuta `f` en una transacción como el usuario (una operación a la vez). */
+  enTransaccion<T>(usuario: UsuarioLocal | null, f: (tx: Transaction) => Promise<T>) {
+    return this.turno(() => this.db.transaction(async (tx) => {
+      await this.comoUsuario(tx, usuario)
+      return f(tx)
+    }))
   }
 
   /** Consulta directa como el usuario (para pruebas y para la capa de datos de la etapa 2). */

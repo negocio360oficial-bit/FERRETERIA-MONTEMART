@@ -8,6 +8,7 @@ import { AuthLayout } from './AuthLayout'
 import { DownloadWindowsLink } from '@/lib/desktop'
 import { useOnline } from '@/modules/offline/connectivity'
 import { LoginSinInternet } from '@/modules/empresa/TiendaConexion'
+import { activacion } from '@/modules/local/servicio'
 
 export default function LoginPage() {
   const { signIn } = useAuth()
@@ -35,7 +36,12 @@ export default function LoginPage() {
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Usuario o correo" hint="Los cajeros sin correo escriben solo su nombre de usuario">{(id) => <Input id={id} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
         <Field label="Contraseña">{(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
-        {online ? <ErrorBox error={error} /> : <LoginSinInternet />}
+        {online ? <ErrorBox error={error} /> : activacion() ? (
+          <>
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="login-copia-local">Sin internet: pueden entrar los usuarios que ya entraron antes en esta computadora.</p>
+            <ErrorBox error={error} />
+          </>
+        ) : <LoginSinInternet />}
         <Button type="submit" loading={busy} className="w-full">Ingresar</Button>
         <Link to="/recuperar" className="text-center text-sm text-brand-700 hover:underline">¿Olvidó su contraseña?</Link>
       </form>

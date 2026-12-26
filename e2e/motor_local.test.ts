@@ -132,3 +132,98 @@ describe('Copia local dentro del programa (sin servidor)', () => {
     expect(await uno(m.B, huella)).toBe(nubeSql(huella))
   })
 })
+
+// ------------------------------------------------ la app sin internet: mismas respuestas que la nube
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { ServidorLocal } from '@/modules/local/servidor'
+
+describe('Sin internet la copia responde igual que la nube', () => {
+  let mart0 = ''
+  let srv: ServidorLocal, nubeCli: SupabaseClient, localCli: SupabaseClient, tk = '', co = ''
+  const ordenar = (v: unknown): unknown => (Array.isArray(v) ? v.map(ordenar) : v && typeof v === 'object'
+    ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, ordenar(x)])) : v)
+
+  it('prepara la copia y los dos clientes', async () => {
+    const m = await abrir('C')
+    tk = await entrar('dueno@e2e.local')
+    co = nubeSql('select id from public.companies limit 1')
+    mart0 = nubeSql("select id from public.products where code = 'MART'")
+    await m.vincular(tk, co, 'PROGRAMA-C')
+    expect(nubeSql("select tipo from app.sync_nodes where name = 'PROGRAMA-C' and status = 'activo'")).toBe('programa')
+    srv = await ServidorLocal.crear(m)
+    await srv.sesiones.recordar(DUENA.id, DUENA.email, process.env.E2E_PASSWORD!, null)
+    const op = { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${tk}` } } }
+    nubeCli = createClient(NUBE, process.env.E2E_ANON!, op)
+    localCli = createClient('http://copia.local', process.env.E2E_ANON!, { ...op, global: { ...op.global, fetch: (i: RequestInfo | URL, o?: RequestInit) => srv.atender(new Request(i, o)) } })
+  })
+
+  const casos: [string, (c: SupabaseClient) => PromiseLike<{ data: unknown; error: unknown; count?: number | null }>][] = [
+    ['productos con unidad', (c) => c.from('products').select('id,code,name,product_units(code)').order('code')],
+    ['ventas con renglones, pagos y caja', (c) => c.from('sales').select('*, sale_items(*), sale_payments(amount, reference, kind, currency, foreign_amount, exchange_rate, payment_methods(name)), registers(code), accounts_receivable(due_date)').order('number')],
+    ['turnos con caja', (c) => c.from('cash_sessions').select('*, registers(code,name)').order('opened_at', { ascending: false })],
+    ['kits con pista de llave', (c) => c.from('product_kit_items').select('component_id,quantity,products!product_kit_items_component_id_fkey(code,name)')],
+    ['búsqueda con or/ilike', (c) => c.from('customers').select('id,name,tax_id').or('name.ilike.%cons%,code.ilike.%cons%,tax_id.ilike.%cons%').order('name')],
+    ['in y not in', (c) => c.from('sales').select('number,status').in('status', ['emitida', 'parcial']).not('number', 'in', '(TA-000001)').order('number')],
+    ['is null y rango', (c) => c.from('products').select('code,name,image_url').is('image_url', null).order('code').range(0, 1)],
+    ['conteo exacto sin filas', (c) => c.from('sales').select('*', { count: 'exact', head: true })],
+    ['conteo exacto con página', (c) => c.from('products').select('code', { count: 'exact' }).order('code').range(1, 2)],
+    ['single', (c) => c.from('companies').select('name,legal_name,tax_id,address,phone,logo_url').eq('id', co).single()],
+    ['single sin filas (error)', (c) => c.from('companies').select('name').eq('id', '00000000-0000-0000-0000-000000000000').single()],
+    ['maybeSingle sin filas', (c) => c.from('companies').select('name').eq('id', '00000000-0000-0000-0000-000000000000').maybeSingle()],
+    ['orden con nulos', (c) => c.from('products').select('code').order('image_url', { ascending: false, nullsFirst: false }).order('code')],
+    ['gte/lte fechas', (c) => c.from('sales').select('number').gte('created_at', '2020-01-01').lte('created_at', '2100-01-01').order('number')],
+    ['bitácora con not in', (c) => c.from('audit_logs').select('action').not('action', 'in', '(login,logout)').order('id').limit(5)],
+    ['rpc sin argumentos', (c) => c.rpc('my_context')],
+    ['rpc con nulos y números', (c) => c.rpc('pos_products', { p_company: co, p_branch: null, p_query: 'mart', p_list_position: 1, p_limit: 20 })],
+    ['rpc con lista de ids', (c) => c.rpc('active_promotions', { p_company: co, p_products: [mart0], p_list_position: 1 })],
+    ['rpc de reporte', (c) => c.rpc('receivables_overview', { p_company: co, p_only_overdue: false })],
+    ['rpc con error de permiso', (c) => c.rpc('sync_nodes_list', { p_company: '00000000-0000-0000-0000-000000000000' })],
+    ['rpc de permisos', (c) => c.rpc('my_permissions', { p_company: co })],
+    ['tabla inexistente (error)', (c) => c.from('no_existe').select('*')],
+    ['columna inexistente (error)', (c) => c.from('products').select('no_existe')],
+  ]
+  for (const [nombre, f] of casos) {
+    it(nombre, async () => {
+      const [n, l] = [await f(nubeCli), await f(localCli)]
+      const err = (e: unknown) => (e ? { code: (e as { code?: string }).code } : null)
+      expect(ordenar({ data: l.data, error: err(l.error), count: l.count ?? null })).toEqual(ordenar({ data: n.data, error: err(n.error), count: n.count ?? null }))
+    })
+  }
+
+  it('escrituras directas a tablas (cliente nuevo, cambio y lectura)', async () => {
+    const ins = await localCli.from('customers').insert({ company_id: co, code: 'LOCAL1', name: 'Cliente creado sin internet' }).select('id,code,name').single()
+    expect(ins.error).toBeNull()
+    expect((ins.data as { code: string }).code).toBe('LOCAL1')
+    const upd = await localCli.from('customers').update({ phone: '8888-0000' }).eq('code', 'LOCAL1').select('phone')
+    expect(upd.data).toEqual([{ phone: '8888-0000' }])
+    expect((await srv.motor.estado()).pendientes).toBeGreaterThan(0)
+    await srv.motor.sincronizar()
+    expect(nubeSql("select name || ' ' || phone from public.customers where code = 'LOCAL1'")).toBe('Cliente creado sin internet 8888-0000')
+  })
+
+  it('entrar sin internet: solo quien ya entró aquí, con su contraseña, y hasta 7 días', async () => {
+    const pedir = (email: string, password: string) => srv.atender(new Request('http://copia.local/auth/v1/token?grant_type=password',
+      { method: 'POST', body: JSON.stringify({ email, password }) })).then(async (r) => ({ status: r.status, j: await r.json() as Record<string, unknown> }))
+    const bien = await pedir(DUENA.email, process.env.E2E_PASSWORD!)
+    expect(bien.status).toBe(200)
+    expect(typeof bien.j.access_token).toBe('string')
+    expect((await pedir(DUENA.email, 'otra')).j.error_code).toBe('invalid_credentials')
+    expect((await pedir(CAJERO.email, process.env.E2E_PASSWORD!)).j.error_code).toBe('sin_internet_no_conocido')
+    // Con la sesión de esta computadora se trabaja igual.
+    const cli = createClient('http://copia.local', process.env.E2E_ANON!, { auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${bien.j.access_token}` }, fetch: (i: RequestInfo | URL, o?: RequestInit) => srv.atender(new Request(i, o)) } })
+    const p = await cli.rpc('my_permissions', { p_company: co })
+    expect(p.error).toBeNull()
+    const ren = await srv.atender(new Request('http://copia.local/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: bien.j.refresh_token }) }))
+    expect(ren.status).toBe(200)
+    await srv.motor.db.exec("update local_srv.sync_estado set ultimo_ok = now() - interval '8 days'")
+    const vencido = await pedir(DUENA.email, process.env.E2E_PASSWORD!)
+    expect([vencido.j.error_code, String(vencido.j.msg)]).toEqual(['sin_internet_7_dias', expect.stringContaining('más de 7 días')])
+    await srv.motor.db.exec('update local_srv.sync_estado set ultimo_ok = now()')
+    // La copia nunca recibe las contraseñas de la nube, tampoco cuando cambian.
+    nubeSql(`update auth.users set encrypted_password = crypt('Nueva-Clave-2026', gen_salt('bf', 4)) where id = '${CAJERO.id}'`)
+    await srv.motor.sincronizar()
+    expect(await uno(srv.motor, 'select count(*) from auth.users where encrypted_password is not null')).toBe('0')
+    nubeSql(`update auth.users set encrypted_password = crypt('${process.env.E2E_PASSWORD}', gen_salt('bf', 4)) where id = '${CAJERO.id}'`)
+  })
+})

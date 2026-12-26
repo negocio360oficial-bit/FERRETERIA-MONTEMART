@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import { configureProbe, trackedFetch } from '@/modules/offline/connectivity'
 import { servidorLocal } from '@/lib/servidor'
+import { enrutar } from '@/modules/local/enrutador'
+import { configurarCopia } from '@/modules/local/servicio'
 
 // Proyecto Supabase "FERRETERIA MONTEMART".
 // La URL y la clave PUBLICABLE son públicas por diseño (van dentro del sitio
@@ -16,9 +18,14 @@ const anonKey = servidorLocal?.anonKey || (import.meta.env.VITE_SUPABASE_ANON_KE
 
 export const supabaseConfigured = Boolean(url && anonKey)
 
+// Con la copia local activada en esta computadora, sin internet las peticiones las atiende
+// la copia (ver src/modules/local). En el servidor de la tienda (versión 3) no se usa.
+const fetchApp = servidorLocal ? trackedFetch : enrutar(trackedFetch, url)
+if (!servidorLocal) configurarCopia(url, anonKey)
+
 export const supabase = createClient(url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
-  global: { fetch: trackedFetch },
+  global: { fetch: fetchApp },
 })
 configureProbe(`${url}/auth/v1/health`, { apikey: anonKey })
 
@@ -29,6 +36,7 @@ configureProbe(`${url}/auth/v1/health`, { apikey: anonKey })
 export function isolatedClient() {
   return createClient(url, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'montemart-verificacion' },
+    global: { fetch: fetchApp },
   })
 }
 
