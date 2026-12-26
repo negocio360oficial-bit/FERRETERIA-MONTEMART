@@ -113,6 +113,8 @@ export async function activarCopia(p: { sesion: string; refresh: string | null; 
   localStorage.setItem(CLAVE, JSON.stringify({ empresa: p.empresa, nombre: p.nombre, desde: new Date().toISOString() } satisfies Activacion))
   poner({ activa: true })
   activando = true
+  // Que el navegador no borre la copia para liberar espacio.
+  void navigator.storage?.persist?.().catch(() => false)
   try {
     const srv = await obtenerServidor()
     await srv.motor.vincular(p.sesion, p.empresa, p.nombre)

@@ -592,7 +592,7 @@ Migración `20261229000001_sync_codigos_repetidos_y_avisos.sql`, prueba `24_sync
   y la venta llega sola al volver. `nube_proxy.cjs` simula `/auth/v1/token` (contraseña verificada con
   `crypt`, JWT firmado con el secreto local de la prueba).
 
-## 12. Copia local dentro del programa, sin servidor (versión 4, en construcción)
+## 12. Copia local dentro del programa, sin servidor (versión 4)
 
 Sustituye al servidor de la tienda (§11) por algo más simple: **Supabase es la base madre** y cada computadora lleva, dentro del programa, una copia de la base de la empresa para seguir trabajando cuando se va el internet. No hay PostgreSQL instalado, ni servicio, ni computadora principal. Con internet se trabaja en la nube como siempre (celulares incluidos).
 
@@ -611,6 +611,14 @@ Sustituye al servidor de la tienda (§11) por algo más simple: **Supabase es la
 - **Pruebas:**
   - `bash e2e/motor_local.sh` (mismas variables que `test:e2e`): dos copias contra la nube simulada (vincular, copiar, vender con y sin internet, cambios en los dos lados, quedar idénticas); 23 consultas comparadas entre la nube y la copia con supabase-js; escrituras; entrar sin internet (contraseña equivocada, usuario desconocido, renovar, 8 días bloquea, sin claves tras un cambio de contraseña).
   - `bash e2e/programa_sin_internet.sh`: el sistema compilado en Chromium (sitio y nube en direcciones distintas, como Pages y Supabase). La dueña activa la copia, se vende con internet, se corta el internet, se cierra y abre el programa, se entra sin internet, se vende y se cambia un precio; al volver el internet todo llega a la nube (venta con su número, inventario, precio) sin avisos de descuadre.
-- **Etapas pendientes:**
-  - (3) programa de Windows liviano y retiro del servidor de la tienda en las computadoras actuales (antes, comprobar que no les quede nada por enviar);
-  - (4) pruebas completas y publicación (fotos de productos sin internet).
+- **Programa de Windows liviano (versión 4):** `servidor/programa/` (Go, ~2 MB). Abre el sistema publicado (`?escritorio=4`) en una ventana de Edge en modo aplicación con un **perfil propio** (`%LOCALAPPDATA%\MonteMart\Navegador`): ahí vive la copia, aparte del Edge de siempre (borrar sus datos no la toca). La primera vez necesita internet (marca `abierto-con-internet`); después abre sin internet desde el trabajador de servicio. En el programa, mientras la computadora no trabaje sin internet, un aviso arriba explica cómo activarlo. Al activar se pide `navigator.storage.persist()`. Las actualizaciones del sistema llegan con la página (trabajador de servicio); el programa casi no cambia.
+- **Instalador** (`servidor/windows/programa.nsi`, `bash servidor/windows/build-programa.sh <versión>`): genera `descargas/FerreteriaMonteMart-Programa.exe` y `descargas/programa.json`. Si la computadora tiene el servidor de la tienda (versión 3):
+  1. cierra las ventanas del sistema;
+  2. ejecuta `montemart.exe -retirar-servidor` (`servidor/programa/retirar.go`): lee `ProgramData\MonteMart Servidor\servidor.json` y pregunta al servidor (`/servidor/api/estado`) hasta que tenga 0 cambios y 0 fotos por enviar, con una sincronización con la nube hecha después de empezar a esperar (dos lecturas seguidas; hasta 10 minutos; si el servicio está detenido intenta arrancarlo);
+  3. con todo enviado, llama a `sync_node_retirar(token)` (el servidor se revoca a sí mismo, suelta sus cajas y deja de bloquear la nube; queda en la bitácora) y deja `retirado.json`;
+  4. quita el servicio, la tarea de actualización, el firewall y los programas del servidor. **Los datos (base y respaldos) quedan en ProgramData**; el detalle, en `registros\retiro.log`.
+  
+  Si algo falla (cambios sin enviar sin internet, servidor que no arranca, la nube no recibe el retiro), el instalador se detiene **sin cambiar nada** y lo explica. El instalador de la versión 3 (`FerreteriaMonteMart-Setup.exe`, `servidor.json`, `escritorio.json`) no se toca: así los servidores que queden no se actualizan solos a la versión 4 (su actualización automática volvería a la anterior al no ver el servidor). El paso se hace a mano con el instalador nuevo, en todas las computadoras con servidor el mismo día: mientras quede un servidor activo, la nube sigue bloqueando ventas, caja e inventario.
+- **Configuración → Computadoras de la tienda:** lista las computadoras (`sync_nodes_list` con `tipo`), avisa si queda alguna con el servidor anterior y permite revocar una perdida o dañada (con advertencia: lo que no envió ya no llega).
+- **Pruebas del paso:** `servidor/programa/retirar_test.go` (espera, pendientes, sincronización vieja, servidor caído, nube caída, reinstalar), `supabase/tests/25_sync_programa_y_retiro.sql` y, con el servidor real, el final de `e2e/servidor_local.sh` (sin internet y con un cambio sin enviar NO se retira; con internet envía y se retira; datos conservados).
+- **Etapa pendiente:** (4) pruebas completas y publicación (fotos de productos sin internet).

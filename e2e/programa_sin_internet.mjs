@@ -75,16 +75,20 @@ try {
   // ------------------------------------------------ con internet: la dueña activa la copia en esta computadora
   {
     const { ctx, page } = await abrirPrograma()
-    await page.goto(APP + '#/login')
+    // Como lo abre el programa de Windows (versión 4).
+    await page.goto(APP + '?escritorio=4#/login')
     await entrar(page, 'dueno@e2e.local')
     await page.waitForURL((u) => !u.hash.startsWith('#/login'), { timeout: 20000 })
+    await waitOk(page.getByTestId('aviso-activar-copia').getByText('Activar ahora').waitFor({ timeout: 15000 }),
+      'En el programa, mientras no se activa, se avisa cómo trabajar sin internet')
     await page.goto(APP + '#/configuracion')
-    await page.getByText('Trabajar sin internet en esta computadora').waitFor({ timeout: 20000 })
+    await page.getByText('Trabajar sin internet en esta computadora', { exact: true }).waitFor({ timeout: 20000 })
     await page.getByLabel('Nombre de esta computadora').fill('Caja 1')
     await page.getByLabel('Su contraseña').fill(PASSWORD)
     await page.getByRole('button', { name: 'Activar en esta computadora' }).click()
     await waitOk(page.getByText('Listo: esta computadora ya puede trabajar sin internet').waitFor({ timeout: 120000 }), 'La dueña activa el trabajo sin internet en esta computadora (copia de los datos)')
     await waitOk(page.getByTestId('copia-local-pie').getByText('Lista para trabajar sin internet').waitFor({ timeout: 30000 }), 'La barra de abajo dice que está lista para trabajar sin internet')
+    ok(await page.getByTestId('aviso-activar-copia').count() === 0, 'Activada, el aviso para activarla desaparece')
     const nodo = nubeSql("select string_agg(name || ':' || tipo || ':' || coalesce(numero::text, '-'), ',') from app.sync_nodes where status = 'activo'")
     ok(nodo === 'Caja 1:programa:1', `La nube la registra como computadora con programa, n.º 1 (${nodo})`)
 

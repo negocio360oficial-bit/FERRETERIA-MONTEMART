@@ -353,7 +353,7 @@ try {
 
   // ------------------------------------------------ vuelve el internet
   const ventaTienda = localSql("select number || '|' || total from public.sales order by created_at desc limit 1")
-  const proxy = spawn('node', ['e2e/nube_proxy.cjs'], { stdio: 'ignore' })
+  let proxy = spawn('node', ['e2e/nube_proxy.cjs'], { stdio: 'ignore' })
   try {
     const t0 = Date.now()
     let st = null
@@ -510,6 +510,34 @@ try {
       await ctx.close()
     }
     ok(localSql('select count(*) from local_srv.sync_errores') === '0', `Ningún error de sincronización tras restaurar${localSql("select coalesce(string_agg(tabla || ': ' || error, ' / '), '') from local_srv.sync_errores") ? ': ' + localSql("select string_agg(tabla || ': ' || error, ' / ') from local_srv.sync_errores") : ''}`)
+
+    // ------------------------------------------------ paso al programa sin servidor (versión 4)
+    // El instalador nuevo retira este servidor solo si ya envió todo a la nube.
+    {
+      const retirar = (espera) => {
+        try {
+          const out = execFileSync(`${OUT}/srv/montemart-programa`, ['-retirar-servidor', '-datos', `${OUT}/srv/datos`, '-espera', espera], { encoding: 'utf8' })
+          return { codigo: 0, out }
+        } catch (e) { return { codigo: e.status, out: String(e.stdout) } }
+      }
+      const nodo = srvConf().nodo_id
+      const estadoNodo = () => nubeSql(`select status from app.sync_nodes where id = '${nodo}'`)
+      proxy.kill()
+      await new Promise((res) => setTimeout(res, 1000))
+      const cli = localSql("select id from public.customers order by created_at limit 1")
+      localSql(`update public.customers set phone = '8888-RETIRO' where id = '${cli}'`)
+      const r1 = retirar('15s')
+      ok(r1.codigo === 2 && /sin enviar/.test(r1.out) && estadoNodo() === 'activo',
+        `Sin internet y con un cambio sin enviar, el instalador NO retira el servidor (código ${r1.codigo})`)
+      proxy = spawn('node', ['e2e/nube_proxy.cjs'], { stdio: 'ignore' })
+      const r2 = retirar('3m')
+      ok(r2.codigo === 0 && estadoNodo() === 'revocado', `Con internet, primero envía lo pendiente y después se retira (código ${r2.codigo})`)
+      ok(nubeSql(`select phone from public.customers where id = '${cli}'`) === '8888-RETIRO', 'El último cambio de la tienda llegó a la nube antes del retiro')
+      ok(nubeSql(`select count(*) from public.audit_logs where action = 'servidor_local_retirado' and entity_id = '${nodo}'`) === '1', 'El retiro queda en la bitácora de la nube')
+      ok(existsSync(`${OUT}/srv/datos/basedatos`) && readFileSync(`${OUT}/srv/datos/registros/retiro.log`, 'utf8').includes('Servidor de la tienda retirado'),
+        'Los datos de la tienda se conservan y el retiro queda registrado en la computadora')
+      ok(retirar('5s').codigo === 0, 'Volver a ejecutar el instalador después del retiro no falla')
+    }
   } finally {
     proxy.kill()
   }

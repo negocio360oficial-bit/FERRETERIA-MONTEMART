@@ -4,12 +4,13 @@ import { cx } from '@/components/ui'
 import { servidorLocal } from '@/lib/servidor'
 
 /** El instalador se publica junto con el sistema (carpeta descargas/ de GitHub Pages). */
-export const WINDOWS_DOWNLOAD_URL = 'https://negocio360oficial-bit.github.io/FERRETERIA-MONTEMART/descargas/FerreteriaMonteMart-Setup.exe'
+export const WINDOWS_DOWNLOAD_URL = 'https://negocio360oficial-bit.github.io/FERRETERIA-MONTEMART/descargas/FerreteriaMonteMart-Programa.exe'
 
 const KEY = 'montemart-escritorio'
 // El programa de Windows abre el sistema con «?escritorio=N» (ventana de Edge en modo aplicación):
 // 1 = versión 2 (solo abría la nube), 3 = programa único (principal o caja; abre la nube solo si
-// no encuentra la computadora principal). Se recuerda solo en esa ventana (sessionStorage).
+// no encuentra la computadora principal), 4 = programa liviano (la copia local vive en el
+// propio sistema, ARQUITECTURA §12). Se recuerda solo en esa ventana (sessionStorage).
 try {
   const v = new URLSearchParams(location.search).get('escritorio')
   if (v !== null) sessionStorage.setItem(KEY, v || '1')
@@ -51,4 +52,9 @@ export function DownloadWindowsLink({ className, compact = false }: { className?
       {compact ? 'Programa para Windows' : 'Descargar programa para Windows'}
     </a>
   )
+}
+
+/** Programa liviano (versión 4): el sistema guarda su copia en esta computadora si se activa. */
+export const isProgramaLiviano = () => {
+  try { return sessionStorage.getItem(KEY) === '4' } catch { return false }
 }

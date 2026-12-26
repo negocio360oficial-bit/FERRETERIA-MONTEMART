@@ -66,6 +66,7 @@ VITE_SUPABASE_URL=http://nube.invalid VITE_SUPABASE_ANON_KEY=x npx vite build --
 bash servidor/build.sh prueba >/dev/null
 mkdir -p "$OUT/srv/datos"
 cp servidor/dist/montemart-servidor "$POSTGREST_BIN" "$OUT/srv/"
+(cd servidor && CGO_ENABLED=0 go build -o "$OUT/srv/montemart-programa" ./programa)
 cat > "$OUT/srv/datos/servidor.json" <<JSON
 {"puerto": 8090, "puerto_pg": 54339, "puerto_postgrest": 54340,
  "nube_url": "http://127.0.0.1:3557", "nube_clave": "$(node e2e/jwt.mjs anon)"}

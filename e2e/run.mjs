@@ -312,9 +312,9 @@ try {
     await page.getByLabel('Usuario o correo').fill('cajero@e2e.local')
     await page.getByLabel('Contraseña').fill(PASSWORD)
     await page.getByRole('button', { name: 'Ingresar' }).click()
-    await page.getByTestId('login-sin-internet').getByText(/instale el servidor de la tienda/).waitFor({ timeout: 20000 })
-      .then(() => ok(true, 'Sin internet y sin servidor, el ingreso explica que hay que instalar el servidor de la tienda'),
-        () => ok(false, 'Sin internet y sin servidor, el ingreso explica que hay que instalar el servidor de la tienda'))
+    await page.getByTestId('login-sin-internet').getByText(/active «Trabajar sin internet en esta computadora»/).waitFor({ timeout: 20000 })
+      .then(() => ok(true, 'Sin internet y sin copia activada, el ingreso explica cómo trabajar sin internet'),
+        () => ok(false, 'Sin internet y sin copia activada, el ingreso explica cómo trabajar sin internet'))
     net.cut = false
     await ctx.close()
   }

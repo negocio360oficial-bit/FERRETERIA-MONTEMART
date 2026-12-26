@@ -1,14 +1,16 @@
 // Pantallas de la copia local: tarjeta para activarla en Configuración y aviso arriba
 // cuando se trabaja sin internet (o hay operaciones esperando para enviarse).
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { CloudOff, HardDrive, RefreshCw } from 'lucide-react'
 import { useAuth } from '@/auth/AuthProvider'
-import { useActiveCompany } from '@/context/CompanyProvider'
+import { useActiveCompany, useCompany } from '@/context/CompanyProvider'
 import { Button, Card, ErrorBox, Field, Input, useToast } from '@/components/ui'
 import { friendlyError } from '@/lib/errors'
 import { formatDateTime } from '@/lib/money'
 import { isolatedClient, revokeSession, supabase } from '@/lib/supabase'
 import { useOnline } from '@/modules/offline/connectivity'
+import { isProgramaLiviano } from '@/lib/desktop'
 import { LIMITE_DIAS_SIN_INTERNET } from './sesiones'
 import { activacion, activarCopia, sincronizarYa, useCopiaLocal } from './servicio'
 
@@ -142,5 +144,22 @@ export function CopiaLocalPie() {
       title={st?.ultimo_ok ? `Al día con la nube: ${new Date(st.ultimo_ok).toLocaleString('es-NI')}` : copia.error ?? undefined}>
       <HardDrive className="size-3" /> {texto}
     </span>
+  )
+}
+
+/** En el programa de Windows, mientras esta computadora no trabaje sin internet: cómo activarlo. */
+export function ActivarCopiaAviso() {
+  const copia = useCopiaLocal()
+  const { company, can } = useCompany()
+  if (!isProgramaLiviano() || copia.activa || !company) return null
+  return (
+    <div role="status" data-testid="aviso-activar-copia" className="no-print flex shrink-0 flex-wrap items-center gap-2 border-b border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-900">
+      <HardDrive className="size-4 shrink-0" />
+      <span className="flex-1">
+        Esta computadora todavía no trabaja sin internet.{' '}
+        {can('empresa.editar') ? 'Actívelo una vez y seguirá trabajando aunque se vaya el internet.' : 'Pida a la dueña o a un administrador que lo active en Configuración.'}
+      </span>
+      {can('empresa.editar') && <Link to="/configuracion" className="font-semibold text-sky-800 underline">Activar ahora</Link>}
+    </div>
   )
 }

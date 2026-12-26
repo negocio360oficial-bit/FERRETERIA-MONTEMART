@@ -14,7 +14,7 @@ import { DownloadWindowsLink, OldDesktopNotice, isDesktopApp } from '@/lib/deskt
 import { servidorLocal } from '@/lib/servidor'
 import { deactivateSnapshot } from '@/modules/offline/storage'
 import { LimiteSinInternetAviso, NubeSyncEstado, TiendaActivaAviso } from '@/modules/empresa/SyncEstado'
-import { CopiaLocalAviso, CopiaLocalPie } from '@/modules/local/CopiaLocal'
+import { ActivarCopiaAviso, CopiaLocalAviso, CopiaLocalPie } from '@/modules/local/CopiaLocal'
 import { activacion } from '@/modules/local/servicio'
 import { SinInternetAviso } from '@/modules/empresa/TiendaConexion'
 import { useOnline } from '@/modules/offline/connectivity'
@@ -197,6 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <TiendaActivaAviso companyId={company?.company_id} />
       <LimiteSinInternetAviso />
       <CopiaLocalAviso />
+      <ActivarCopiaAviso />
       {!online && !activacion() && <SinInternetAviso />}
       <OldDesktopNotice />
 

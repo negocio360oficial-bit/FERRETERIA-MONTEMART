@@ -56,7 +56,7 @@ function mensaje(): { texto: string; url: string | null } {
   }
   return {
     texto: 'Sin internet no se puede iniciar sesión ni abrir caja desde la nube; solo se puede seguir vendiendo en un turno que ya estaba abierto en esta computadora. '
-      + 'Para trabajar completo sin internet, instale el servidor de la tienda (con internet: Configuración → Servidor de la tienda).',
+      + 'Para trabajar completo sin internet, instale el programa para Windows y active «Trabajar sin internet en esta computadora» (con internet: Configuración).',
     url: null,
   }
 }
