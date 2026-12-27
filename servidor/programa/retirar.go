@@ -128,6 +128,11 @@ func retirar(ctx context.Context, op opcionesRetiro) resultadoRetiro {
 	}
 
 	if c.CopiaInicial != "" {
+		// Si la dueña ya lo revocó desde la nube, no puede enviar nada más: esperar no sirve.
+		if _, err := llamarNube(ctx, op.cliente, c, "sync_node_status", map[string]any{"p_token": c.TokenNodo}); err != nil && strings.Contains(err.Error(), "42501") {
+			logf("La nube ya había revocado este servidor: lo que no haya enviado ya no puede llegar (sus datos quedan en esta computadora).")
+			goto avisar
+		}
 		logf("Revisando que el servidor de la tienda («%s») haya enviado todo a la nube…", c.NodoNombre)
 		inicio := time.Now().Add(-time.Second)
 		limite := time.Now().Add(op.espera)

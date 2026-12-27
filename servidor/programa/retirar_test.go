@@ -22,6 +22,7 @@ type servidorFalso struct {
 	retiros    atomic.Int32
 	token      string
 	nubeCaida  bool
+	revocado   bool
 }
 
 func (f *servidorFalso) local() *httptest.Server {
@@ -45,6 +46,19 @@ func (f *servidorFalso) nube() *httptest.Server {
 		}
 		var b map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&b)
+		if r.URL.Path == "/rest/v1/rpc/sync_node_status" {
+			if f.revocado {
+				w.WriteHeader(403)
+				_, _ = w.Write([]byte(`{"code":"42501","message":"Servidor no vinculado o revocado"}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+			return
+		}
+		if f.revocado {
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "code": "no_vinculado"})
+			return
+		}
 		if r.URL.Path != "/rest/v1/rpc/sync_node_retirar" || r.Header.Get("apikey") != "clave-anon" || b["p_token"] != f.token {
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "code": "no_vinculado"})
 			return
@@ -102,6 +116,22 @@ func TestRetiroNoSeHaceConPendientes(t *testing.T) {
 	r := retirar(context.Background(), op)
 	if r.codigo != retiroPendientes || f.retiros.Load() != 0 {
 		t.Fatalf("con cambios sin enviar no se retira: %+v", r)
+	}
+}
+
+func TestRetiroYaRevocadoDesdeLaNube(t *testing.T) {
+	// Revocado por la dueña: nunca va a sincronizar; el instalador sigue sin esperar.
+	f := &servidorFalso{pendientes: 2, ultimoOK: time.Now().Add(-time.Hour), token: "tok-1", revocado: true}
+	op, cerrar := preparar(t, f, map[string]any{"token_nodo": "tok-1", "copia_inicial": "x"})
+	defer cerrar()
+	op.espera = time.Minute
+	t0 := time.Now()
+	r := retirar(context.Background(), op)
+	if r.codigo != retiroOK || time.Since(t0) > 5*time.Second {
+		t.Fatalf("ya revocado debe seguir enseguida: %+v (%s)", r, time.Since(t0))
+	}
+	if _, err := os.Stat(filepath.Join(op.dir, archivoRetirado)); err != nil {
+		t.Fatal("debe quedar la marca de retiro")
 	}
 }
 

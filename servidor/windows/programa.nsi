@@ -95,6 +95,10 @@ Function RetirarServidor
   ${If} $HayServidor != "1"
     Return
   ${EndIf}
+  ; Si lo ejecuta la actualización automática del servidor (versión 3), su actualizador espera
+  ; ver el servidor nuevo y si no, vuelve a instalar el anterior: se detiene antes de empezar.
+  ; (Si este instalador se detiene más abajo, el servidor sigue tal cual y lo reintenta solo.)
+  nsExec::ExecToLog 'taskkill /F /IM actualizador.exe'
   SetOutPath "$PLUGINSDIR"
   File /oname=montemart-nuevo.exe "stage\montemart.exe"
   DetailPrint "Comprobando que el servidor de la tienda haya enviado todo a la nube (hasta 10 minutos)…"
@@ -117,6 +121,9 @@ Function RetirarServidor
   ; Todo está en la nube: se quita el servidor (sus DATOS se conservan).
   DetailPrint "Quitando el servidor de la tienda (los datos se conservan en ${DATA})…"
   nsExec::ExecToLog 'schtasks /Delete /F /TN "MonteMartServidorActualizar"'
+  Delete "${DATA}\actualizaciones\actualizador.exe"
+  Delete "${DATA}\actualizaciones\anterior.exe"
+  Delete "${DATA}\actualizaciones\instalado.exe"
   ${If} ${FileExists} "$INSTDIR\montemart-servidor.exe"
     nsExec::ExecToLog '"$INSTDIR\montemart-servidor.exe" desinstalar'
   ${EndIf}
