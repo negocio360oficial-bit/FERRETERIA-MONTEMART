@@ -193,7 +193,10 @@ select pg_temp.check(pg_temp.qty('mart') = 16, 'Genérico no mueve existencias')
 -- ---------------------------------------------------------------------
 select pg_temp.login('a2000000-0000-0000-0000-000000000002');
 select pg_temp.check((public.add_cash_movement(pg_temp.id('t1'), 'entrada', 50, 'Cambio adicional')->>'ok')::boolean, 'Entrada de efectivo');
-select pg_temp.check((public.add_cash_movement(pg_temp.id('t1'), 'salida', 20, 'Pago de flete')->>'ok')::boolean, 'Salida de efectivo');
+select pg_temp.check((public.add_cash_movement(pg_temp.id('t1'), 'salida', 20, 'Pago de flete', 'NIO', 'c0000000-0000-0000-0000-0000000000f1')->>'ok')::boolean, 'Salida de efectivo');
+-- La misma petición dos veces (Enter repetido, reintento): se registra una sola vez.
+select pg_temp.check((public.add_cash_movement(pg_temp.id('t1'), 'salida', 20, 'Pago de flete', 'NIO', 'c0000000-0000-0000-0000-0000000000f1')->>'duplicate')::boolean, 'Salida repetida devuelve la ya registrada');
+select pg_temp.check((select count(*) = 1 from public.cash_movements where session_id = pg_temp.id('t1') and type = 'salida'), 'La salida repetida no se suma dos veces');
 select pg_temp.expect_error($$select public.add_cash_movement(pg_temp.id('t1'), 'salida', 100000, 'Retiro')$$, 'salida mayor al efectivo en caja');
 select pg_temp.expect_denied($$select public.add_cash_movement(pg_temp.id('t2'), 'entrada', 10, 'Ajena')$$, 'movimiento en turno ajeno');
 select pg_temp.expect_error($$delete from public.cash_movements$$, 'borrar movimientos de caja');

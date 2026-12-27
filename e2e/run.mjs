@@ -172,8 +172,18 @@ try {
     await page.getByText('= C$182.50').waitFor().then(() => ok(true, 'US$ 5 se ven como C$ 182.50'), () => ok(false, 'US$ 5 se ven como C$ 182.50'))
     ok(await page.getByText('El cambio se entrega en córdobas: C$67.50').isVisible(), 'Cambio C$ 67.50 en córdobas')
     await page.screenshot({ path: join(OUT, '02-cobro-dolares.png') })
-    await page.getByRole('button', { name: /Cobrar \(Enter\)/ }).click()
-    await page.getByText(/Venta .* registrada/).waitFor({ timeout: 10000 })
+    // Enter dos veces seguidas (o tecla apretada): una sola petición, una sola venta, un solo ticket.
+    let cobros = 0
+    const contarCobros = (r) => { if (r.url().includes('/rpc/create_sale')) cobros++ }
+    page.on('request', contarCobros)
+    await page.getByLabel('Efectivo dólares').press('Enter')
+    await page.keyboard.press('Enter')
+    await page.getByText(/Venta .* registrada/).first().waitFor({ timeout: 10000 })
+    await page.waitForTimeout(800)
+    page.off('request', contarCobros)
+    ok(cobros === 1, `Enter dos veces al cobrar manda una sola venta (${cobros} peticiones)`)
+    ok(sql("select count(*) from public.sales where status = 'completada'") === '2', 'Enter dos veces al cobrar guarda una sola venta')
+    ok((await page.getByText(/Venta .* registrada/).count()) === 1, 'Enter dos veces al cobrar avisa una sola vez')
     ok(sql("select sp.currency || '/' || sp.foreign_amount || '/' || sp.exchange_rate || '/' || sp.amount || '/' || s.change_amount || '/' || s.tax_total from public.sale_payments sp join public.sales s on s.id = sp.sale_id where s.status = 'completada' order by s.created_at desc limit 1")
       === 'USD/5.00/36.5000/182.50/67.50/15.00', 'Venta guardada: US$ 5 × 36.50 = C$ 182.50, cambio C$ 67.50, IVA C$ 15')
     ok(sql('select quantity from public.inventory_stock where product_id = (select id from public.products where code = \'MART\')') === '1.000', 'Existencia del martillo baja a 1')
@@ -181,6 +191,19 @@ try {
     await page.getByRole('button', { name: /Imprimir último/ }).click()
     await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some((f) => f.contentDocument?.images[0]?.src.startsWith('data:image/svg+xml')), null, { timeout: 10000 })
       .then(() => ok(true, 'El ticket de venta lleva el logo incrustado'), () => ok(false, 'El ticket de venta lleva el logo incrustado'))
+
+    // Entrada y salida de efectivo con Enter dos veces: se registran una sola vez (no descuadran el corte).
+    for (const [tecla, tipo] of [['F9', 'Entrada'], ['F10', 'Salida']]) {
+      await search.focus(); await page.keyboard.press(tecla)
+      await page.getByRole('dialog', { name: `${tipo} de efectivo` }).waitFor()
+      await page.getByLabel('Monto', { exact: true }).fill('50')
+      const motivo = page.getByLabel('Motivo')
+      await motivo.fill(`Prueba de Enter doble (${tipo.toLowerCase()})`)
+      await motivo.press('Enter'); await page.keyboard.press('Enter')
+      await page.getByText(`${tipo} de efectivo registrada`).first().waitFor({ timeout: 10000 })
+      await page.waitForTimeout(800)
+      ok(sql(`select count(*) from public.cash_movements where type = '${tipo.toLowerCase()}' and reason like 'Prueba de Enter doble%'`) === '1', `${tipo} de efectivo con Enter dos veces se registra una sola vez`)
+    }
 
     // Crédito bloqueado por factura vencida.
     await search.fill('MART'); await search.press('Enter')
@@ -246,7 +269,9 @@ try {
     await off.fill('MART'); await off.press('Enter')
     await page.getByRole('button', { name: 'COBRAR' }).click()
     await page.getByRole('button', { name: 'Exacto' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Cobrar' }).click()
+    // Enter dos veces seguidas: una sola venta y un solo número provisional.
+    await page.getByRole('dialog').getByRole('button', { name: 'Exacto' }).press('Enter')
+    await page.keyboard.press('Enter')
     const prov = await page.getByText(/Venta guardada: SC-CAJA2-\d+/).textContent({ timeout: 10000 }).catch(() => null)
     ok(!!prov, `La venta se guarda con número provisional (${prov ?? 'ninguno'})`)
     await waitOkText(page.getByLabel('Ventas pendientes de enviar'), '1', 'Queda 1 venta pendiente de enviar')

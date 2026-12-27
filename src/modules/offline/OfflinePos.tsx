@@ -199,6 +199,7 @@ function OfflinePayment({ snap, total, onClose, onPaid }: {
   const [refs, setRefs] = useState<Record<string, string>>({})
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const enCurso = useRef(false)
   const num = (s?: string) => { const n = Number((s ?? '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? roundMoney(n) : 0 }
   const pays: OfflinePayment[] = list.map((m) => ({ method_id: m.id, name: m.name, kind: m.kind, currency: m.currency,
     amount: m.currency === 'USD' ? 0 : num(amounts[m.id]), foreign_amount: m.currency === 'USD' ? num(amounts[m.id]) : null, reference: refs[m.id] || null }))
@@ -206,12 +207,13 @@ function OfflinePayment({ snap, total, onClose, onPaid }: {
   const cash = list.find((m) => m.kind === 'efectivo' && m.currency === 'NIO')
 
   async function pay() {
+    if (enCurso.current) return // Enter repetido mientras se guarda: una sola venta, un solo número
     for (const m of list) if (m.requires_reference && num(amounts[m.id]) > 0 && !refs[m.id]?.trim()) return setErr(`Indique la referencia del pago con ${m.name}`)
     const r = checkPayments(total, pays, rate)
     if ('error' in r && r.error) return setErr(r.error)
     if (!('payments' in r) || !r.payments) return
-    setBusy(true)
-    try { await onPaid(r.payments, r.paid, r.change) } catch (e) { setErr(`No se pudo guardar la venta en esta computadora: ${(e as Error).message}`) } finally { setBusy(false) }
+    enCurso.current = true; setBusy(true)
+    try { await onPaid(r.payments, r.paid, r.change) } catch (e) { enCurso.current = false; setErr(`No se pudo guardar la venta en esta computadora: ${(e as Error).message}`) } finally { setBusy(false) }
   }
   return (
     <Modal open title="Cobrar (sin conexión)" onClose={onClose} size="lg"

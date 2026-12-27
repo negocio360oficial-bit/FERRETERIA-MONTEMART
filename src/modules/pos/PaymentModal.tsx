@@ -33,6 +33,7 @@ export function PaymentModal({ companyId, total, money, sale, customer, canCredi
   const errRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (err) errRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [err])
   const [busy, setBusy] = useState(false)
+  const enCurso = useRef(false)
   const list = (methods.data ?? []).filter((m) => m.status === 'activo' && (m.kind !== 'credito' || creditAllowed) && (m.currency !== 'USD' || !!rate))
   const creditMethod = list.find((m) => m.kind === 'credito')
   const cash = list.find((m) => m.kind === 'efectivo' && m.currency === 'NIO')
@@ -45,16 +46,17 @@ export function PaymentModal({ companyId, total, money, sale, customer, canCredi
   const missing = roundMoney(Math.max(0, total - paid))
 
   async function pay() {
+    if (enCurso.current) return // Enter repetido mientras se cobra: una sola venta y un solo ticket
     const payments = list.filter((m) => num(amounts[m.id]) > 0).map((m) => m.currency === 'USD'
       ? { method_id: m.id, foreign_amount: num(amounts[m.id]), reference: null }
       : { method_id: m.id, amount: num(amounts[m.id]), reference: refs[m.id] ?? null })
     if (!payments.length) return setErr('Indique el pago')
     if (missing > 0) return setErr(`Falta por cobrar ${formatMoney(missing, money)}`)
-    setBusy(true); setErr(null)
+    enCurso.current = true; setBusy(true); setErr(null)
     try {
       const r = await rpc<Result>('create_sale', { p_company: companyId, p_sale: { ...sale, payments, client_request_id: requestId } })
       onPaid({ id: r.id, number: r.number, total: Number(r.total), change: Number(r.change) }, r.paid != null ? Number(r.paid) : paid)
-    } catch (e) { setErr(friendlyError(e)) } finally { setBusy(false) }
+    } catch (e) { setErr(friendlyError(e)); enCurso.current = false } finally { setBusy(false) }
   }
   const setCash = (v: number) => cash && setAmounts({ ...amounts, [cash.id]: String(v) })
   /** Dólares justos para lo que falta (sin contar lo ya escrito en dólares). */
