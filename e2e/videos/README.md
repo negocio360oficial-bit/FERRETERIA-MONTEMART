@@ -8,6 +8,7 @@ servidor, así que nunca se tocan los datos del cliente.
 |---|---|---|
 | `primeros_pasos.mjs` | Entrar, datos de la empresa, configuración (IVA, dólares, crédito, tipo de cambio), cajas, crear una cajera, primer producto, inventario inicial, cliente con crédito, primera venta en dólares y corte de caja | `seed_base.sql` (empresa recién creada) |
 | `recorrido.mjs` | Cada módulo del sistema explicado | `seed_base.sql` + `seed_demo.sql` (negocio con productos, compras y ventas del día) |
+| `tutorial_completo.mjs` | Tutorial completo de principio a fin: cómo está armado, programa para Windows, configuración, usuarios y roles (crea un cajero), productos e inventario, compras, turno abierto con el usuario del cajero, venta, venta sin internet y su envío, corte de caja, revisión del administrador, crédito, reportes, bitácora y respaldos | igual que `recorrido.mjs` |
 
 Cada paso del guion tiene `voz` (narración y subtítulo), `texto` opcional (subtítulo distinto)
 y `accion` (lo que ocurre en pantalla mientras se narra). El video se arma con capturas nítidas

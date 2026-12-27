@@ -58,7 +58,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const wavInfo = (buf) => ({ rate: buf.readUInt32LE(24), data: buf.subarray(buf.indexOf('data') + 8) })
 
 /** Divide un texto largo en partes de hasta dos líneas, repartiendo el tiempo de la voz según su largo. */
-export function subtitulos(texto, at, dur, end, max = 150) {
+export function subtitulos(texto, at, dur, end, max = 110) {
   const partes = []
   for (const frase of texto.split(/(?<=[.:;?!])\s+/)) {
     const ult = partes.at(-1)
