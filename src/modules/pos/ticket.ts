@@ -14,7 +14,36 @@ export async function loadHeader(companyId: string, branchId: string): Promise<H
     supabase.from('company_settings').select('ticket_header,ticket_footer,ticket_width_mm,fiscal_notes,timezone').eq('company_id', companyId).single(),
   ])
   for (const r of [c, b, s]) if (r.error) throw r.error
-  return { company: c.data ?? {}, branch: b.data ?? {}, settings: s.data ?? {} }
+  const company: Record<string, string | null> = c.data ?? {}
+  company.logo_data = await logoIncrustado(logoSrc(company.logo_url))
+  return { company, branch: b.data ?? {}, settings: s.data ?? {} }
+}
+
+/** Logo ya descargado (data: URL), por dirección: el ticket se imprime sin esperar a la red. */
+const logos = new Map<string, Promise<string | null>>()
+export function logoIncrustado(url: string): Promise<string | null> {
+  let p = logos.get(url)
+  if (!p) {
+    p = (async () => {
+      try {
+        const ctrl = new AbortController()
+        const t = setTimeout(() => ctrl.abort(), 8000)
+        const res = await fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(t))
+        if (!res.ok) return null
+        const blob = await res.blob()
+        if (blob.size > 512 * 1024 || !/^image\//.test(blob.type)) return null
+        return await new Promise<string | null>((ok) => {
+          const r = new FileReader()
+          r.onload = () => ok(typeof r.result === 'string' ? r.result : null)
+          r.onerror = () => ok(null)
+          r.readAsDataURL(blob)
+        })
+      } catch { return null }
+    })()
+    logos.set(url, p)
+    void p.then((v) => { if (v == null) logos.delete(url) }) // sin red: se reintenta la próxima vez
+  }
+  return p
 }
 
 const USD_FMT: MoneySettings = { symbol: 'US$', decimals: 2 }
@@ -22,6 +51,7 @@ const STARS = '<div class="stars">**********************************************
 /** Compara textos sin tildes, mayúsculas ni espacios extra. */
 export const norm = (t: unknown) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase()
 const logoUrl = () => new URL('./brand/logo-ticket.svg', window.location.href).href
+const logoSrc = (u: string | null | undefined) => (/^https?:\/\//.test(u ?? '') ? u! : logoUrl())
 
 function frame(h: Header, title: string, body: string) {
   const w = Number(h.settings.ticket_width_mm) === 58 ? 58 : 80
@@ -39,7 +69,7 @@ function frame(h: Header, title: string, body: string) {
   const legal = once(h.company.legal_name) ? h.company.legal_name : null
   const headerLines = String(h.settings.ticket_header ?? '').split('\n').filter((l) => once(l))
   const head = [
-    `<div class="c"><img class="logo" src="${esc(/^https?:\/\//.test(h.company.logo_url ?? '') ? h.company.logo_url : logoUrl())}" alt=""></div>`,
+    `<div class="c"><img class="logo" src="${esc(/^data:image\//.test(h.company.logo_data ?? '') ? h.company.logo_data : logoSrc(h.company.logo_url))}" alt=""></div>`,
     STARS,
     name ? `<div class="c b">${esc(name)}</div>` : '',
     legal ? `<div class="c">${esc(legal)}</div>` : '',
@@ -72,7 +102,7 @@ export function printHtml(html: string) {
   doc.open(); doc.write(html); doc.close()
   const imgs = Array.from(doc.images)
   const ready = Promise.all(imgs.map((i) => (i.complete ? Promise.resolve() : new Promise((r) => { i.onload = i.onerror = () => r(null) }))))
-  void Promise.race([ready, new Promise((r) => setTimeout(r, 1500))]).then(() => setTimeout(() => {
+  void Promise.race([ready, new Promise((r) => setTimeout(r, 4000))]).then(() => setTimeout(() => {
     f.contentWindow!.focus()
     f.contentWindow!.print()
     setTimeout(() => f.remove(), 2000)

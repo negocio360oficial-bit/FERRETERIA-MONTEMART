@@ -15,6 +15,13 @@ const sale = {
 
 describe('ticket', () => {
   ;(globalThis as { window?: unknown }).window = { location: { href: 'http://x/' } }
+  it('usa el logo ya descargado para no esperar a la red al imprimir', () => {
+    const logo = 'data:image/svg+xml;base64,PHN2Zy8+'
+    const html = saleTicketHtml({ ...h, company: { ...h.company, logo_data: logo } }, sale, null, { symbol: 'C$', decimals: 2 } as never)
+    expect(html).toContain(`src="${logo}"`)
+    const sin = saleTicketHtml(h, sale, null, { symbol: 'C$', decimals: 2 } as never)
+    expect(sin).toContain('src="http://x/brand/logo-ticket.svg"')
+  })
   it('compara sin tildes ni mayúsculas', () => {
     expect(norm(' Ferretería  MonteMart ')).toBe('FERRETERIA MONTEMART')
   })

@@ -177,6 +177,10 @@ try {
     ok(sql("select sp.currency || '/' || sp.foreign_amount || '/' || sp.exchange_rate || '/' || sp.amount || '/' || s.change_amount || '/' || s.tax_total from public.sale_payments sp join public.sales s on s.id = sp.sale_id where s.status = 'completada' order by s.created_at desc limit 1")
       === 'USD/5.00/36.5000/182.50/67.50/15.00', 'Venta guardada: US$ 5 × 36.50 = C$ 182.50, cambio C$ 67.50, IVA C$ 15')
     ok(sql('select quantity from public.inventory_stock where product_id = (select id from public.products where code = \'MART\')') === '1.000', 'Existencia del martillo baja a 1')
+    // El ticket lleva el logo ya incrustado: no depende de que la red responda a tiempo.
+    await page.getByRole('button', { name: /Imprimir último/ }).click()
+    await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some((f) => f.contentDocument?.images[0]?.src.startsWith('data:image/svg+xml')), null, { timeout: 10000 })
+      .then(() => ok(true, 'El ticket de venta lleva el logo incrustado'), () => ok(false, 'El ticket de venta lleva el logo incrustado'))
 
     // Crédito bloqueado por factura vencida.
     await search.fill('MART'); await search.press('Enter')
