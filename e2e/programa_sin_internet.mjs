@@ -80,8 +80,17 @@ try {
   // ------------------------------------------------ con internet: la dueña activa la copia en esta computadora
   {
     const { ctx, page } = await abrirPrograma()
-    // Como lo abre el programa de Windows (versión 4).
+    // Como lo abre el programa de Windows (versión 4), en una computadora que antes abría
+    // siempre el servidor de la tienda anterior: el programa nuevo no lo manda ahí.
+    await page.goto(APP + '#/login')
+    await page.evaluate(() => {
+      localStorage.setItem('montemart-servidor-tienda', JSON.stringify({ activo: true, nombre: 'VIEJA', direcciones: ['http://192.168.0.9:8080'], actualizado: new Date().toISOString() }))
+      localStorage.setItem('montemart-abrir-servidor', '1')
+    })
     await page.goto(APP + '?escritorio=4#/login')
+    await page.getByLabel('Contraseña').waitFor({ timeout: 20000 })
+    ok(await page.getByTestId('ir-al-servidor').count() === 0, 'El programa nuevo no manda al servidor de la tienda anterior')
+    await page.evaluate(() => { localStorage.removeItem('montemart-servidor-tienda'); localStorage.removeItem('montemart-abrir-servidor') })
     await entrar(page, 'dueno@e2e.local')
     await page.waitForURL((u) => !u.hash.startsWith('#/login'), { timeout: 20000 })
     await waitOk(page.getByTestId('aviso-activar-copia').getByText('Activar ahora').waitFor({ timeout: 15000 }),

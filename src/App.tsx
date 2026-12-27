@@ -19,6 +19,7 @@ import { snapshotUsable } from '@/modules/offline/logic'
 import { useAutoSync, useSnapshot } from '@/modules/offline/sync'
 import { UpdateBanner } from '@/modules/offline/UpdateBanner'
 import { IrAlServidor, SinInternetPantalla } from '@/modules/empresa/TiendaConexion'
+import { isProgramaLiviano } from '@/lib/desktop'
 import { useQueryClient } from '@tanstack/react-query'
 import { servidorLocal } from '@/lib/servidor'
 import { abrirSiempre, leerTienda, quedarseEnNube, urlServidor } from '@/lib/tienda'
@@ -188,7 +189,8 @@ export default function App() {
   // Empresa con servidor de la tienda: sin internet (o siempre, si se eligió en esta
   // computadora) la caja pasa a ese servidor, que funciona completo sin internet.
   const [quedarse, setQuedarse] = useState(quedarseEnNube)
-  const urlTienda = servidorLocal || quedarse || copiaLocal ? null : urlServidor(leerTienda())
+  // El programa nuevo (versión 4) trabaja con su propia copia: nunca manda al servidor anterior.
+  const urlTienda = servidorLocal || quedarse || copiaLocal || isProgramaLiviano() ? null : urlServidor(leerTienda())
   if (!supabaseConfigured) {
     return (
       <div className="mx-auto mt-20 max-w-lg p-4">
