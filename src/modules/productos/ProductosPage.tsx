@@ -7,6 +7,8 @@ import { supabase } from '@/lib/supabase'
 import { assertRpcOk, friendlyError } from '@/lib/errors'
 import { formatMoney } from '@/lib/money'
 import { Badge, Button, Card, DataTable, ErrorBox, Input, PageHeader, Pagination, Select, Spinner, StatusBadge, useToast } from '@/components/ui'
+import { useInventoryValue } from '@/modules/reportes/api'
+import { Kpi } from '@/modules/reportes/common'
 import { downloadCsv, formatQty, pickWarehouse, searchProducts, useCategories, useWarehouses, warehouseLabel, type ProductRow } from '@/modules/inventario/api'
 
 const PAGE = 25
@@ -134,6 +136,27 @@ export default function ProductosPage() {
           </>
         )}
       </Card>
+      {(can('reportes.inventario') || can('inventario.ver')) && <TotalesInventario companyId={companyId} warehouse={wh} />}
     </>
+  )
+}
+
+/** Totales del inventario de la bodega elegida, calculados en el servidor (el costo y la ganancia solo con permiso de ver costos). */
+function TotalesInventario({ companyId, warehouse }: { companyId: string; warehouse: string }) {
+  const { money } = useActiveCompany()
+  const q = useInventoryValue(companyId, warehouse)
+  const t = q.data?.totals
+  if (!t) return q.error ? <div className="mt-4"><ErrorBox error={friendlyError(q.error)} /></div> : null
+  const costo = Number(t.cost_value ?? 0)
+  const venta = Number(t.retail_value)
+  const costs = !!q.data?.show_costs
+  return (
+    <section aria-label="Totales del inventario" className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <Kpi label="Productos con existencia" value={String(t.products)} hint={`${formatQty(t.units)} unidades`} />
+      {costs && <Kpi label="Costo del inventario" value={formatMoney(costo, money)} hint="Existencia × costo promedio" />}
+      <Kpi label="Ventas esperadas" value={formatMoney(venta, money)} hint="Existencia × precio de venta (Público)" />
+      {costs && <Kpi label="Ganancia esperada" value={formatMoney(venta - costo, money)} tone={venta - costo < 0 ? 'text-red-700' : 'text-emerald-700'}
+        hint={venta > 0 ? `${((venta - costo) / venta * 100).toFixed(1)} % de las ventas esperadas` : undefined} />}
+    </section>
   )
 }

@@ -300,6 +300,18 @@ try {
     await page.getByText('Marcada como revisada').waitFor({ timeout: 10000 })
     ok(sql("select count(*) from public.offline_sales where reviewed_at is not null") === '1', 'La revisión queda guardada')
     ok(sql("select count(*) from public.audit_logs where action = 'venta_sin_conexion_revisada'") === '1', 'La revisión queda en la bitácora')
+    // Totales del inventario al pie del catálogo de productos (los calcula el servidor).
+    sql("update public.inventory_stock set quantity = 12 where product_id = (select id from public.products where code = 'MART')")
+    await page.goto('http://app.local/index.html#/productos')
+    const tot = page.getByRole('region', { name: 'Totales del inventario' })
+    await tot.getByText('Ganancia esperada').waitFor({ timeout: 10000 }).catch(() => {})
+    const kpi = async (l) => Number((await tot.getByText(l, { exact: true }).locator('xpath=..').innerText()).match(/C\$\s?(-?[\d,]+\.\d{2})/)?.[1].replace(/,/g, ''))
+    const [costo, venta, gan] = [await kpi('Costo del inventario'), await kpi('Ventas esperadas'), await kpi('Ganancia esperada')]
+    const esperado = sql(`select sum(round(greatest(s.quantity, 0) * coalesce(c.avg_cost, 0), 2)) || '/' || sum(round(greatest(s.quantity, 0) * coalesce(pp.price, 0), 2))
+      from public.inventory_stock s left join public.product_costs c on c.product_id = s.product_id
+      left join public.product_prices pp on pp.product_id = s.product_id and pp.price_list_id = (select id from public.price_lists where position = 1)`)
+    ok(esperado === '720.00/1380.00' && `${costo.toFixed(2)}/${venta.toFixed(2)}` === esperado && Math.abs(venta - costo - gan) < 0.005,
+      `El catálogo muestra costo, ventas esperadas y ganancia del inventario (${costo}/${venta}/${gan}, base ${esperado})`)
     await ctx.close()
   }
 
