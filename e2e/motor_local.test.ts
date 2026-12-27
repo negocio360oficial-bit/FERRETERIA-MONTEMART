@@ -1,5 +1,6 @@
 // Ver e2e/motor_local.sh. Dos copias locales (como dos computadoras con el programa) contra la nube simulada.
 import { execFileSync } from 'node:child_process'
+import { cpSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { crearBase } from '@/modules/local/base'
@@ -130,6 +131,47 @@ describe('Copia local dentro del programa (sin servidor)', () => {
     await alDia()
     expect(nubeSql('select count(*) from public.sales')).toBe(String(base + 5))
     expect(await uno(m.B, huella)).toBe(nubeSql(huella))
+  })
+
+  // Respaldo del programa al cerrar = copia de la carpeta de la copia local; restaurar = ponerla de vuelta.
+  const respaldar = async (nombre: string) => { await m.A.db.close(); cpSync(join(OUT, 'copiaA'), join(OUT, nombre), { recursive: true }); m.A = await abrir('A') }
+  const restaurar = async (nombre: string) => { await m.A.db.close(); rmSync(join(OUT, 'copiaA'), { recursive: true }); cpSync(join(OUT, nombre), join(OUT, 'copiaA'), { recursive: true }); m.A = await abrir('A') }
+
+  it('respaldo restaurado con ventas que no llegaron a la nube: se envían y no se pierden', async () => {
+    sinInternet.A = true
+    expect((await vender('A', DUENA, 1))?.ok).toBe(true)           // queda solo en esta computadora
+    await respaldar('respaldo1')
+    expect((await vender('A', DUENA, 1))?.ok).toBe(true)           // esta se pierde con el disco
+    await restaurar('respaldo1')
+    sinInternet.A = false
+    await alDia()
+    expect(nubeSql('select count(*) from public.sales')).toBe(String(base + 6))
+    expect(await uno(m.A, huella)).toBe(nubeSql(huella))
+    expect(await uno(m.B, huella)).toBe(nubeSql(huella))
+    expect((await m.A.estado()).pendientes).toBe(0)
+  })
+
+  it('respaldo restaurado más viejo que lo que la nube ya tiene: se rehace sin repetir números ni enviar dos veces', async () => {
+    await respaldar('respaldo2')
+    expect((await vender('A', DUENA, 1))?.ok).toBe(true)
+    await alDia()                                                    // esta venta ya llegó a la nube
+    const ultimo = nubeSql("select max(number) from public.sales where number like 'TA1-%'")
+    const cambios = nubeSql('select count(*) from app.sync_changes')
+    await restaurar('respaldo2')                                     // la copia no la tiene
+    await alDia()
+    expect(await uno(m.A, huella)).toBe(nubeSql(huella))
+    expect(nubeSql('select count(*) from public.sales')).toBe(String(base + 7))
+    // Nada se volvió a enviar: la nube solo tiene los cambios nuevos de la otra caja (si los hubo).
+    expect(Number(nubeSql('select count(*) from app.sync_changes'))).toBe(Number(cambios))
+    // La siguiente venta sigue la numeración de la nube, sin repetir.
+    expect((await vender('A', DUENA, 1))?.ok).toBe(true)
+    const nuevo = await uno(m.A, "select max(number) from public.sales where number like 'TA1-%'")
+    expect(nuevo > ultimo).toBe(true)
+    await alDia()
+    expect(nubeSql('select count(*) from public.sales')).toBe(String(base + 8))
+    expect(await uno(m.B, huella)).toBe(nubeSql(huella))
+    const st = await m.A.estado()
+    expect([st.pendientes, st.errores]).toEqual([0, 0])
   })
 })
 

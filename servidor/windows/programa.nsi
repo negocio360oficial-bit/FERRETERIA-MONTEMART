@@ -200,6 +200,7 @@ Section "Programa" SecMain
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
   CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\montemart.exe" "" "$INSTDIR\icono.ico" 0 SW_SHOWNORMAL "" "Abrir el sistema de ${APPNAME}"
   CreateShortCut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\montemart.exe" "" "$INSTDIR\icono.ico" 0 SW_SHOWNORMAL "" "Abrir el sistema de ${APPNAME}"
+  CreateShortCut "$SMPROGRAMS\${APPNAME} - Restaurar respaldo.lnk" "$INSTDIR\montemart.exe" "-restaurar" "$INSTDIR\icono.ico" 0 SW_SHOWNORMAL "" "Restaurar un respaldo de la copia de esta computadora"
   CreateShortCut "$SMSTARTUP\${APPNAME}.lnk" "$INSTDIR\montemart.exe" "" "$INSTDIR\icono.ico" 0 SW_SHOWNORMAL "" "Abrir el sistema de ${APPNAME} al encender"
 
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
@@ -217,13 +218,15 @@ Section "Programa" SecMain
 SectionEnd
 
 ; Desinstalar quita el programa. La copia para trabajar sin internet vive en el perfil del
-; navegador de cada usuario (%LOCALAPPDATA%\MonteMart\Navegador) y NO se borra.
+; navegador de cada usuario (%LOCALAPPDATA%\MonteMart\Navegador) y NO se borra, ni los
+; respaldos («Respaldos MonteMart» en otra unidad del disco).
 Section "Uninstall"
   SetShellVarContext all
   nsExec::ExecToLog 'taskkill /F /IM montemart.exe'
   Delete "$DESKTOP\${APPNAME}.lnk"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
   Delete "$SMSTARTUP\${APPNAME}.lnk"
+  Delete "$SMPROGRAMS\${APPNAME} - Restaurar respaldo.lnk"
   StrCpy $1 "$INSTDIR" "" -20
   StrCpy $2 "$INSTDIR" "" -18
   ${If} $1 == "Ferreteria MonteMart"

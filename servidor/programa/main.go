@@ -6,7 +6,8 @@
 //
 // Uso:
 //
-//	montemart                      abre el sistema
+//	montemart                      abre el sistema; al cerrarlo guarda un respaldo de la copia
+//	montemart -restaurar [archivo] restaura un respaldo (acceso «Restaurar respaldo» del menú Inicio)
 //	montemart -retirar-servidor    (lo ejecuta el instalador) retira el servidor de la tienda
 //	                               de la versión 3 si no le queda nada por enviar a la nube
 package main
@@ -38,6 +39,7 @@ func main() {
 	datos := flag.String("datos", "", "carpeta de datos del servidor de la tienda (pruebas)")
 	espera := flag.Duration("espera", 10*time.Minute, "cuánto esperar a que el servidor envíe lo pendiente")
 	ver := flag.Bool("version", false, "mostrar la versión")
+	restaurarFlag := flag.Bool("restaurar", false, "restaurar un respaldo de la copia de esta computadora (acceso del menú Inicio); opcional: ruta del .zip")
 	flag.Parse()
 	if *ver {
 		fmt.Println(version)
@@ -52,6 +54,10 @@ func main() {
 		fmt.Println(r.mensaje)
 		guardarRegistro(dir, r)
 		os.Exit(r.codigo)
+	}
+	if *restaurarFlag {
+		restaurarRespaldo(flag.Arg(0))
+		return
 	}
 	abrir()
 }
@@ -94,8 +100,15 @@ func abrir() {
 			return
 		}
 	}
-	if err := abrirVentana(entorno(envSistema, urlSistema), filepath.Join(dir, "Navegador")); err != nil {
+	perfil := filepath.Join(dir, "Navegador")
+	esperar, err := abrirVentana(entorno(envSistema, urlSistema), perfil)
+	if err != nil {
 		mensaje(titulo, "No se pudo abrir la ventana del sistema: "+err.Error()+"\n\nInstale Microsoft Edge o Google Chrome.", false)
+		return
+	}
+	if esperar != nil {
+		esperar()
+		respaldarAlCerrar(perfil)
 	}
 }
 

@@ -136,6 +136,8 @@ export class MotorLocal {
     const c = await this.config()
     if (!c.token) throw new Error('Esta computadora no está vinculada')
     const start = await this.nube.rpc<{ cursor: number; id_base: number; numero: number }>('sync_start', { p_token: c.token })
+    const st = await this.nube.rpc<{ push_local_id?: number | string }>('sync_node_status', { p_token: c.token })
+    const recibidos = Number(st.push_local_id ?? 0)
     const idBase = Math.max(Number(start.id_base) || 0, INICIO_IDS_LOCALES)
     const lista = await this.nube.rpc<{ tables: string[] }>('sync_export', { p_token: c.token })
     // Se descarga todo primero y se guarda en una sola transacción: queda la copia completa o nada.
@@ -171,7 +173,9 @@ export class MotorLocal {
       await tx.query('select local_srv.separar_secuencias($1)', [idBase])
       await this.identidad(tx, start.numero, c)
       await tx.exec('truncate app.sync_changes, local_srv.sync_conflictos, local_srv.sync_errores, local_srv.imagenes_nube restart identity')
-      await tx.query('update local_srv.sync_estado set pull_cursor = $1, push_cursor = 0, ultimo_ok = now(), ultimo_error = null', [start.cursor])
+      // Los cambios nuevos se numeran después de los que la nube ya recibió de esta computadora.
+      if (recibidos > 0) await tx.query("select setval(pg_get_serial_sequence('app.sync_changes', 'id'), $1)", [recibidos])
+      await tx.query('update local_srv.sync_estado set pull_cursor = $1, push_cursor = $2, ultimo_ok = now(), ultimo_error = null', [start.cursor, recibidos])
       await this.guardar({ copia_inicial: new Date().toISOString(), id_base: idBase, numero: start.numero }, tx)
     })
     // Deja las filas recién copiadas «asentadas»: si no, cada consulta posterior las marca
@@ -199,7 +203,7 @@ export class MotorLocal {
       try {
         // La copia inicial se cortó (se cerró el programa a medias, se fue el internet): se repite.
         if (!c.copia_inicial) { await this.copiarAhora(); return }
-        await this.identidadNube(c)
+        if (await this.identidadNube(c) === 'recopiada') return
         await this.recibir(c.token)
         await this.enviar(c.token)
         // Lo enviado hace más de 7 días ya no hace falta.
@@ -216,16 +220,36 @@ export class MotorLocal {
     })
   }
 
-  private async identidadNube(c: ConfigLocal) {
+  private async identidadNube(c: ConfigLocal): Promise<'recopiada' | undefined> {
+    const st = await this.nube.rpc<{ numero?: number; push_local_id?: number | string }>('sync_node_status', { p_token: c.token })
     let numero = c.numero ?? 0
-    if (!numero) {
-      const st = await this.nube.rpc<{ numero?: number }>('sync_node_status', { p_token: c.token })
-      if (st.numero && st.numero > 0) {
-        numero = st.numero
-        await this.guardar({ numero })
-      }
+    if (!numero && st.numero && st.numero > 0) {
+      numero = st.numero
+      await this.guardar({ numero })
     }
     await this.identidad(this.db, numero, c)
+    return this.revisarRespaldo(Number(st.push_local_id ?? 0))
+  }
+
+  /**
+   * La nube anota hasta qué cambio recibió de esta computadora. Si la copia dice haber
+   * enviado menos, es un respaldo restaurado (o se perdió la respuesta de un envío):
+   *  - si la copia tiene todos esos cambios, solo se adelanta el contador (nada se envía dos veces);
+   *  - si es más vieja que lo que la nube ya recibió, se rehace desde la nube: lo que tenía
+   *    ya está allá, y así no se repiten números de ticket ni se pisan datos más nuevos.
+   */
+  private async revisarRespaldo(recibidos: number): Promise<'recopiada' | undefined> {
+    if (!(recibidos > 0)) return
+    const r = (await this.db.query<{ cur: string; ult: string }>(`select push_cursor::text as cur,
+        coalesce(pg_sequence_last_value(pg_get_serial_sequence('app.sync_changes', 'id')::regclass), 0)::text as ult
+      from local_srv.sync_estado`)).rows[0]
+    if (recibidos <= Number(r.cur)) return
+    if (Number(r.ult) >= recibidos) {
+      await this.db.query('update local_srv.sync_estado set push_cursor = $1', [recibidos])
+      return
+    }
+    await this.copiarAhora()
+    return 'recopiada'
   }
 
   private async recibir(token: string) {
