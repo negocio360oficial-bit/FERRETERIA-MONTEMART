@@ -10,6 +10,7 @@ servidor, así que nunca se tocan los datos del cliente.
 | `recorrido.mjs` | Cada módulo del sistema explicado | `seed_base.sql` + `seed_demo.sql` (negocio con productos, compras y ventas del día) |
 | `tutorial_completo.mjs` | Tutorial completo de principio a fin: cómo está armado, programa para Windows, configuración, usuarios y roles (crea un cajero), productos e inventario, compras, turno abierto con el usuario del cajero, venta, venta sin internet y su envío, corte de caja, revisión del administrador, crédito, reportes, bitácora y respaldos | igual que `recorrido.mjs` |
 | `totales_inventario.mjs` | Totales del inventario al pie del Catálogo de productos (costo, ventas y ganancia esperadas) y que la cajera no los ve | igual que `recorrido.mjs` |
+| `abono_caja.mjs` | Abonos de clientes a crédito desde el punto de venta (F7): estado de cuenta, abono en efectivo y su línea en el corte | igual que `recorrido.mjs` |
 
 Cada paso del guion tiene `voz` (narración y subtítulo), `texto` opcional (subtítulo distinto)
 y `accion` (lo que ocurre en pantalla mientras se narra). El video se arma con capturas nítidas
