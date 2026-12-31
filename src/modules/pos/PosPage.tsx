@@ -11,7 +11,7 @@ import { useActiveCompany, useCompany } from '@/context/CompanyProvider'
 import { OfflineChip, useKeepSnapshot } from '@/modules/offline/OfflineReady'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
-import { formatMoney } from '@/lib/money'
+import { formatMoney, roundMoney } from '@/lib/money'
 import { productImageUrl } from '@/lib/images'
 import { Button, cx, ErrorBox, Field, Input, Modal, Spinner, useConfirm, useToast } from '@/components/ui'
 import { formatQty, usePriceLists } from '@/modules/inventario/api'
@@ -209,7 +209,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
       title: 'Cambiar precio', label: `Precio unitario de ${current.name} (lista: ${formatMoney(current.list_price, money)})`,
       value: String(current.unit_price ?? current.list_price), decimals: true,
       onOk: (v) => {
-        const n = num(v)
+        const n = roundMoney(num(v)) // 2 decimales, como lo guarda el servidor
         if (!Number.isFinite(n) || n < 0) return 'Precio no válido'
         updateLine(sel, { unit_price: n === current.list_price ? null : n })
       },
@@ -227,7 +227,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
         setTimeout(() => setPrompt({
           title: 'Artículo genérico', label: `Precio de «${desc}» (con impuesto incluido si aplica)`, value: '', decimals: true,
           onOk: (pv) => {
-            const n = num(pv)
+            const n = roundMoney(num(pv))
             if (!Number.isFinite(n) || n <= 0) return 'Precio no válido'
             const rate = Number(settings.data?.default_tax_rate ?? 15)
             setCart((c) => {

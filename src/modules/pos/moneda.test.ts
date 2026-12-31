@@ -41,3 +41,17 @@ describe('IVA opcional', () => {
     expect(cartTotals([line(100, 2)], false, false)).toMatchObject({ total: 200, tax: 0 })
   })
 })
+
+describe('precio cambiado con más de 2 decimales', () => {
+  // Caso real: 98 hierros a 13650/98 = 139.2857… La pantalla decía C$ 79,950.00 y el servidor
+  // cobraba C$ 79,950.42 («Falta por cobrar 0.42»): el servidor usa el precio con 2 decimales.
+  it('el total de la pantalla es el mismo que cobra el servidor', () => {
+    const cambiado = (price: number, qty: number): CartLine => ({ ...line(0, qty, 0), list_price: 150, unit_price: price })
+    const t = cartTotals([cambiado(243.75, 200), cambiado(13650 / 98, 98), cambiado(65, 270)], true, false)
+    expect(t.total).toBe(79950.42) // 48750 + 98 × 139.29 (13650.42) + 17550
+  })
+  it('también en un artículo genérico', () => {
+    const g: CartLine = { ...line(0, 3, 0), product_id: null, generic: { description: 'Corte', price: 10.005 } }
+    expect(cartTotals([g], true, false).total).toBe(30.03) // 3 × 10.01, como el servidor
+  })
+})

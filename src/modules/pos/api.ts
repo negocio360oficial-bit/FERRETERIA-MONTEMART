@@ -57,7 +57,9 @@ export type Cart = { lines: CartLine[]; customer: Customer | null; list_position
 export const emptyCart = (): Cart => ({ lines: [], customer: null, list_position: 1 })
 
 export function lineTotal(l: CartLine) {
-  const price = l.generic ? l.generic.price : (l.unit_price ?? l.list_price)
+  // El servidor guarda y cobra el precio unitario con 2 decimales: aquí igual, para que el total
+  // de la pantalla sea exactamente el que se cobra (p. ej. 13650/98 = 139.2857… se cobra a 139.29).
+  const price = roundMoney(l.generic ? l.generic.price : (l.unit_price ?? l.list_price))
   const gross = roundMoney(price * l.quantity)
   const disc = roundMoney((gross * l.discount_pct) / 100)
   return { price, gross, disc, net: roundMoney(gross - disc) }
