@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Customer } from '@/modules/pos/api'
 import { supabase } from '@/lib/supabase'
 
 export type CarteraRow = {
@@ -45,3 +46,24 @@ export function daysLate(due: string, today = new Date()) {
   const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
   return Math.round((todayUtc - dueUtc) / 86_400_000)
 }
+
+export const useCustomer = (id: string) => useQuery({
+  queryKey: ['customer', id],
+  queryFn: async () => {
+    const { data, error } = await supabase.from('customers').select('*').eq('id', id).single()
+    if (error) throw error
+    return data as Customer
+  },
+})
+
+/** Refresca todo lo que cambia con un abono o su anulación. */
+export function useRefrescarCuenta(id: string) {
+  const qc = useQueryClient()
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['receivables', id] })
+    void qc.invalidateQueries({ queryKey: ['customer_credit', id] })
+    void qc.invalidateQueries({ queryKey: ['customer_payments'] })
+    void qc.invalidateQueries({ queryKey: ['cartera'] })
+  }
+}
+

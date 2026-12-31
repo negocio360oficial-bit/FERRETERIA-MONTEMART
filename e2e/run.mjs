@@ -219,6 +219,29 @@ try {
     ok(sql("select count(*) from public.audit_logs where action = 'cliente_con_vencidos'") === '1', 'El intento queda en la bitácora')
     await page.getByRole('button', { name: /Cancelar/ }).click()
 
+    // Abono desde el punto de venta (F7): sin salir de la caja (la venta en curso sigue), el efectivo entra al turno del cajero.
+    await search.focus(); await page.keyboard.press('F7')
+    const credito = page.getByRole('dialog', { name: 'Clientes a crédito' })
+    await credito.waitFor()
+    await credito.getByPlaceholder('Buscar cliente, código o teléfono…').fill('Constru')
+    await credito.getByRole('button', { name: 'Estado de cuenta' }).click()
+    const cuenta = page.getByRole('dialog', { name: 'Estado de cuenta · Constructora Prueba' })
+    await cuenta.getByText('Sin abonos registrados').waitFor().then(() => ok(true, 'F7 abre el estado de cuenta del cliente en la caja'), () => ok(false, 'F7 abre el estado de cuenta del cliente en la caja'))
+    await cuenta.getByRole('button', { name: 'Registrar abono' }).click()
+    const ab = page.getByRole('dialog', { name: 'Abono de Constructora Prueba' })
+    await ab.getByLabel('Monto').fill('50')
+    await ab.getByText('Imprimir recibo').click()
+    await ab.getByLabel('Monto').press('Enter'); await page.keyboard.press('Enter')
+    await page.getByText(/Abono .* registrado/).first().waitFor({ timeout: 10000 })
+    await cuenta.getByText('C$50.00').first().waitFor({ timeout: 10000 }).then(() => ok(true, 'Tras el abono vuelve al estado de cuenta con el abono en el historial'), () => ok(false, 'Tras el abono vuelve al estado de cuenta con el abono en el historial'))
+    ok(sql(`select count(*) || '/' || bool_and(p.session_id = s.id) from public.customer_payments p, public.cash_sessions s where s.status = 'abierto' and p.status = 'aplicado'`) === '1/true',
+      'El abono (Enter dos veces) se registra una vez y en el turno abierto del cajero')
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog', { name: 'Clientes a crédito' }).waitFor()
+    await page.keyboard.press('Escape')
+    ok((await page.getByText('Martillo de uña').count()) > 0, 'Al cerrar, la venta en curso sigue en la caja')
+    await search.focus(); await page.keyboard.press('F4')
+
     // El cajero no entra a Configuración.
     await page.goto('http://app.local/index.html#/configuracion')
     await page.waitForTimeout(800)
@@ -228,9 +251,10 @@ try {
     await page.goto('http://app.local/index.html#/caja/corte')
     await page.getByText('Dólares esperados').waitFor()
     const cut = await page.locator('main').innerText()
-    ok(/Córdobas esperados\s*C\$432\.50/.test(cut) && /Cambio entregado \(en córdobas\)\s*-C\$67\.50/.test(cut), 'Córdobas esperados: 500 − 67.50 de cambio = C$ 432.50')
+    ok(/Córdobas esperados\s*C\$482\.50/.test(cut) && /Cambio entregado \(en córdobas\)\s*-C\$67\.50/.test(cut) && /Abonos de clientes \(efectivo\)\s*C\$50\.00/.test(cut),
+      'Córdobas esperados: 500 − 67.50 de cambio + 50 de abono = C$ 482.50')
     ok(/Dólares esperados\s*US\$15\.00/.test(cut), 'Dólares esperados: 10 + 5 = US$ 15.00')
-    await page.getByLabel('Córdobas contados (C$)').fill('432.50')
+    await page.getByLabel('Córdobas contados (C$)').fill('482.50')
     await page.getByLabel('Dólares contados (US$)').fill('15')
     await page.screenshot({ path: join(OUT, '03-corte-dos-monedas.png') })
     await page.getByRole('button', { name: 'Cerrar turno' }).click()

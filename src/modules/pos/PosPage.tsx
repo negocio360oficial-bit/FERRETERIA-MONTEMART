@@ -3,9 +3,10 @@ import { newUuid } from '@/lib/uuid'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ArrowDownCircle, ArrowUpCircle, Ban, Calculator, FileText, ImageOff, Lock, PauseCircle, Percent, Printer, Receipt,
+  ArrowDownCircle, ArrowUpCircle, Ban, Calculator, FileText, HandCoins, ImageOff, Lock, PauseCircle, Percent, Printer, Receipt,
   RotateCcw, ScanBarcode, Search, ShoppingBag, ShoppingCart, Tag, Trash2, UserSearch, X,
 } from 'lucide-react'
+import { ClientesCreditoModal } from '@/modules/cxc/ClientesCreditoModal'
 import { useAuth } from '@/auth/AuthProvider'
 import { useActiveCompany, useCompany } from '@/context/CompanyProvider'
 import { OfflineChip, useKeepSnapshot } from '@/modules/offline/OfflineReady'
@@ -93,6 +94,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
   const [cashMov, setCashMov] = useState<'entrada' | 'salida' | null>(null)
   const [waitOpen, setWaitOpen] = useState(false)
   const [checker, setChecker] = useState(false)
+  const [credito, setCredito] = useState(false)
   const [docType, setDocType] = useState<'ticket' | 'factura'>('ticket')
   const [printOnPay, setPrintOnPay] = useState(true)
   const [last, setLast] = useState<LastSale | null>(null)
@@ -106,7 +108,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
   const priced = useMemo(() => applyPromos(cart.lines, promos.data), [cart.lines, promos.data])
   const totals = useMemo(() => cartTotals(priced, includeTax, applyTax), [priced, includeTax, applyTax])
   const current = priced[sel] ?? null
-  const modalOpen = !!prompt || paying || layaway || custOpen || !!cashMov || waitOpen || checker
+  const modalOpen = !!prompt || paying || layaway || custOpen || !!cashMov || waitOpen || checker || credito
   const focusSearch = useCallback(() => setTimeout(() => searchRef.current?.focus(), 0), [])
 
   // Búsqueda con espera corta; el lector de códigos manda Enter y se resuelve en onSearchEnter.
@@ -357,7 +359,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
       if (modalOpen) return
       const k = e.key
       const map: Record<string, () => void> = {
-        F2: askGeneric, F3: askQty, F4: removeLine, F5: askDiscount, F6: () => setCustOpen(true), F8: () => setChecker(true),
+        F2: askGeneric, F3: askQty, F4: removeLine, F5: askDiscount, F6: () => setCustOpen(true), F7: () => can('cxc.ver') && setCredito(true), F8: () => setChecker(true),
         F9: () => can('caja.movimientos') && setCashMov('entrada'), F10: () => can('caja.movimientos') && setCashMov('salida'), F12: startPay,
       }
       if (map[k]) { e.preventDefault(); map[k](); return }
@@ -412,6 +414,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
         {/* Columna izquierda: acciones */}
         <div className="flex gap-1 overflow-x-auto lg:w-36 lg:flex-col lg:overflow-visible">
           <SideBtn icon={UserSearch} label="Buscar cliente" k="F6" onClick={() => setCustOpen(true)} />
+          {can('cxc.ver') && <SideBtn icon={HandCoins} label="Clientes a crédito" k="F7" onClick={() => setCredito(true)} />}
           <SideBtn icon={ScanBarcode} label="Checar precios" k="F8" onClick={() => setChecker(true)} />
           {can('caja.movimientos') && <SideBtn icon={ArrowDownCircle} label="Entradas" k="F9" onClick={() => setCashMov('entrada')} />}
           {can('caja.movimientos') && <SideBtn icon={ArrowUpCircle} label="Salidas" k="F10" onClick={() => setCashMov('salida')} />}
@@ -593,6 +596,7 @@ function Pos({ sessionId, sessionNumber, registerCode, companyId, branchId, can,
         <WaitingModal companyId={companyId} branchId={branchId} money={money} onClose={() => { setWaitOpen(false); focusSearch() }}
           onPick={(c, id) => { setCart({ ...c, suspended_id: id }); setSel(0); setWaitOpen(false); focusSearch() }} />
       )}
+      {credito && <ClientesCreditoModal onClose={() => { setCredito(false); focusSearch() }} />}
       {checker && <PriceChecker companyId={companyId} branchId={branchId} list={cart.list_position} money={money} onClose={() => { setChecker(false); focusSearch() }} />}
     </div>
   )

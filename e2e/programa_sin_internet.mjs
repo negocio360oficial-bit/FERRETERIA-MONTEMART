@@ -146,6 +146,19 @@ try {
     await waitOk(page.getByText(/TA1-000001/).first().waitFor({ timeout: 20000 }), 'Sin internet se vende con el mismo turno, con la serie de esta computadora (TA1-000001)')
     ok(ventasNube() === ventas0 + 1, 'La nube todavía no la tiene (no hay internet)')
 
+    // Sin internet, el cajero recibe un abono desde la caja (F7) y entra a su turno.
+    await page.getByPlaceholder(/Escanee o escriba/).focus(); await page.keyboard.press('F7')
+    const credito = page.getByRole('dialog', { name: 'Clientes a crédito' })
+    await waitOk(credito.getByText('Constructora Prueba').first().waitFor({ timeout: 20000 }), 'Sin internet, F7 muestra los clientes a crédito')
+    await credito.getByRole('button', { name: 'Abonar' }).click()
+    const ab = page.getByRole('dialog', { name: 'Abono de Constructora Prueba' })
+    await ab.getByLabel('Monto').fill('20')
+    await ab.getByText('Imprimir recibo').click()
+    await ab.getByRole('button', { name: 'Registrar abono' }).click()
+    await waitOk(page.getByText(/Abono .* registrado/).first().waitFor({ timeout: 20000 }), 'Sin internet se registra el abono')
+    await page.keyboard.press('Escape')
+    ok(nubeSql('select count(*) from public.customer_payments') === '0', 'La nube todavía no tiene el abono')
+
     // La dueña entra sin internet y cambia un precio.
     await salir(page)
     await entrar(page, 'dueno@e2e.local')
@@ -165,6 +178,9 @@ try {
     ok(await hasta(() => ventasNube() === ventas0 + 2 && precioNube() === '130.00', 90000), `Al volver el internet la venta y el precio llegan a la nube (${ventasNube() - ventas0} ventas, precio ${precioNube()})`)
     ok(stockNube() === stock0 - 3, `Inventario de la nube: ${stock0} − 1 − 2 = ${stockNube()}`)
     ok(nubeSql("select count(*) from public.sales where number = 'TA1-000001'") === '1', 'La venta sin internet conserva su número en la nube')
+    ok(await hasta(() => nubeSql(`select count(*) || '/' || sum(p.amount) || '/' || bool_and(s.status = 'abierto') || '/' || (select balance from public.accounts_receivable limit 1)
+        from public.customer_payments p join public.cash_sessions s on s.id = p.session_id`) === '1/20.00/true/95.00', 30000),
+      `El abono hecho sin internet llega a la nube una vez, en el turno del cajero, y el saldo baja a 95 (${nubeSql("select count(*) || '/' || coalesce(sum(amount), 0) from public.customer_payments")})`)
     ok(await hasta(async () => (await pendientes(page)) === 0, 60000), 'No queda nada por enviar')
     ok(nubeSql("select count(*) from app.sync_avisos") === '0', 'Sin avisos de descuadre')
     const emisor = () => page.evaluate(() => {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { newUuid } from '@/lib/uuid'
 import { useQueryClient } from '@tanstack/react-query'
 import { useActiveCompany } from '@/context/CompanyProvider'
@@ -33,6 +33,7 @@ export function AbonoModal({ customer, onClose, onDone }: {
   const [print, setPrint] = useState(true)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const enCurso = useRef(false)
 
   const list = (methods.data ?? []).filter((m) => m.status === 'activo' && m.kind !== 'credito')
   const method = list.find((m) => m.id === methodId) ?? list.find((m) => m.kind === 'efectivo') ?? list[0]
@@ -41,12 +42,13 @@ export function AbonoModal({ customer, onClose, onDone }: {
   const targetRec = recs.data?.find((r) => r.id === target)
 
   async function save() {
+    if (enCurso.current) return // Enter repetido mientras se guarda: un solo abono y un solo recibo
     if (!method) return setErr('No hay formas de pago activas')
     if (value <= 0) return setErr('Indique el monto del abono')
     if (value > balance) return setErr(`El abono supera el saldo (${formatMoney(balance, money)})`)
     if (targetRec && value > Number(targetRec.balance)) return setErr(`El abono supera el saldo de la cuenta ${targetRec.number}`)
     if (method.requires_reference && !reference.trim()) return setErr(`Indique la referencia del pago con ${method.name}`)
-    setBusy(true); setErr(null)
+    enCurso.current = true; setBusy(true); setErr(null)
     try {
       const r = await rpc<{ id: string; number: string }>('register_customer_payment', {
         p_company: companyId,
@@ -63,7 +65,7 @@ export function AbonoModal({ customer, onClose, onDone }: {
       void qc.invalidateQueries({ queryKey: ['customer_payments'] })
       if (print) await printCustomerPayment(r.id, money).catch((e) => toast.error(friendlyError(e)))
       onDone?.(); onClose()
-    } catch (e) { setErr(friendlyError(e)) } finally { setBusy(false) }
+    } catch (e) { setErr(friendlyError(e)); enCurso.current = false } finally { setBusy(false) }
   }
 
   return (

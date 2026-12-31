@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { Ban, HandCoins, Printer } from 'lucide-react'
 import { useActiveCompany } from '@/context/CompanyProvider'
@@ -7,29 +7,41 @@ import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { formatDate, formatDateTime, formatMoney } from '@/lib/money'
 import { Badge, Button, Card, DataTable, ErrorBox, PageHeader, Spinner, Toggle, useToast } from '@/components/ui'
-import { useCustomerCredit, type Customer } from '@/modules/pos/api'
+import { useCustomerCredit } from '@/modules/pos/api'
 import { printCustomerPayment, printSale } from '@/modules/pos/ticket'
 import { AbonoModal } from './AbonoModal'
 import { VoidPaymentModal } from './VoidPaymentModal'
-import { daysLate, useReceivables, type CustomerPayment } from './api'
+import { daysLate, useCustomer, useReceivables, useRefrescarCuenta, type CustomerPayment } from './api'
 
 /** Estado de cuenta de un cliente: cuentas por cobrar, abonos y saldo. */
 export default function EstadoCuentaPage() {
   const { id = '' } = useParams()
-  const { money, timezone, can } = useActiveCompany()
-  const qc = useQueryClient()
-  const toast = useToast()
-  const [all, setAll] = useState(false)
+  const { can } = useActiveCompany()
   const [abono, setAbono] = useState(false)
   const [voiding, setVoiding] = useState<CustomerPayment | null>(null)
-  const cust = useQuery({
-    queryKey: ['customer', id],
-    queryFn: async () => {
-      const { data, error } = await supabase.from('customers').select('*').eq('id', id).single()
-      if (error) throw error
-      return data as Customer
-    },
-  })
+  const cust = useCustomer(id)
+  const credit = useCustomerCredit(id)
+  const refresh = useRefrescarCuenta(id)
+
+  if (cust.isLoading) return <Spinner />
+  if (cust.error || !cust.data) return <ErrorBox error={friendlyError(cust.error)} />
+  const c = cust.data
+  return (
+    <>
+      <PageHeader title={`Estado de cuenta · ${c.name}`} subtitle={[c.code, c.tax_id, c.phone].filter(Boolean).join(' · ')}
+        actions={can('cxc.abonar') && Number(credit.data?.balance ?? 0) > 0 && <Button variant="success" icon={<HandCoins className="size-4" />} onClick={() => setAbono(true)}>Registrar abono</Button>} />
+      <EstadoCuenta id={id} onAnular={setVoiding} />
+      {abono && <AbonoModal customer={c} onClose={() => setAbono(false)} onDone={refresh} />}
+      {voiding && <VoidPaymentModal payment={voiding} onClose={() => setVoiding(null)} onDone={refresh} />}
+    </>
+  )
+}
+
+/** Saldos, cuentas por cobrar e historial de abonos (lo usan la página y el punto de venta). */
+export function EstadoCuenta({ id, onAnular }: { id: string; onAnular: (p: CustomerPayment) => void }) {
+  const { money, timezone, can } = useActiveCompany()
+  const toast = useToast()
+  const [all, setAll] = useState(false)
   const credit = useCustomerCredit(id)
   const recs = useReceivables(id, all)
   const pays = useQuery({
@@ -42,22 +54,10 @@ export default function EstadoCuentaPage() {
       return data as CustomerPayment[]
     },
   })
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: ['receivables', id] })
-    void qc.invalidateQueries({ queryKey: ['customer_credit', id] })
-    void qc.invalidateQueries({ queryKey: ['customer_payments'] })
-    void qc.invalidateQueries({ queryKey: ['cartera'] })
-  }
   const reprint = (p: CustomerPayment) => printCustomerPayment(p.id, money, { copy: true }).catch((e) => toast.error(friendlyError(e)))
-
-  if (cust.isLoading) return <Spinner />
-  if (cust.error || !cust.data) return <ErrorBox error={friendlyError(cust.error)} />
-  const c = cust.data
   const cr = credit.data
   return (
     <>
-      <PageHeader title={`Estado de cuenta · ${c.name}`} subtitle={[c.code, c.tax_id, c.phone].filter(Boolean).join(' · ')}
-        actions={can('cxc.abonar') && Number(cr?.balance ?? 0) > 0 && <Button variant="success" icon={<HandCoins className="size-4" />} onClick={() => setAbono(true)}>Registrar abono</Button>} />
       {credit.error ? <ErrorBox error={friendlyError(credit.error)} /> : cr && (
         <div className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-5">
           <Box label="Límite de crédito" value={formatMoney(cr.credit_limit, money)} sub={`${cr.credit_days} días de plazo`} />
@@ -91,7 +91,7 @@ export default function EstadoCuentaPage() {
           <DataTable rows={pays.data ?? []} rowKey={(p) => p.id} empty="Sin abonos registrados"
             actions={(p) => <>
               <Button variant="ghost" className="min-h-8! py-1!" icon={<Printer className="size-4" />} onClick={() => void reprint(p)}>Recibo</Button>
-              {p.status === 'aplicado' && can('cxc.anular') && <Button variant="ghost" className="min-h-8! py-1! text-red-700" icon={<Ban className="size-4" />} onClick={() => setVoiding(p)}>Anular</Button>}
+              {p.status === 'aplicado' && can('cxc.anular') && <Button variant="ghost" className="min-h-8! py-1! text-red-700" icon={<Ban className="size-4" />} onClick={() => onAnular(p)}>Anular</Button>}
             </>}
             columns={[
               { key: 'n', header: 'Recibo', cell: (p) => <span className="font-mono">{p.number}</span> },
@@ -103,8 +103,6 @@ export default function EstadoCuentaPage() {
             ]} />
         )}
       </Card>
-      {abono && <AbonoModal customer={c} onClose={() => setAbono(false)} onDone={refresh} />}
-      {voiding && <VoidPaymentModal payment={voiding} onClose={() => setVoiding(null)} onDone={refresh} />}
     </>
   )
 }
